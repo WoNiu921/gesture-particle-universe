@@ -1,0 +1,2042 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#070910">
+  <title>浮光 · 手势粒子宇宙</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #070910;
+      --panel: rgba(16, 20, 31, 0.76);
+      --panel-border: rgba(255, 255, 255, 0.09);
+      --text: #f2f4f8;
+      --muted: #8c96a8;
+      --subtle: #596476;
+      --accent: #ff5d8f;
+      --accent-rgb: 255, 93, 143;
+      --ease: cubic-bezier(.2, .75, .25, 1);
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      overflow: hidden;
+      background: var(--bg);
+      font-family: Inter, "SF Pro Display", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+      color: var(--text);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    button, input { font: inherit; }
+    button { color: inherit; }
+    button, summary, input { -webkit-tap-highlight-color: transparent; }
+
+    button:focus-visible, summary:focus-visible, input:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 3px;
+    }
+
+    #scene {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      cursor: grab;
+    }
+
+    #scene:active { cursor: grabbing; }
+    #scene canvas { display: block; width: 100%; height: 100%; }
+
+    .backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      background:
+        radial-gradient(ellipse at 48% 44%, rgba(var(--accent-rgb), 0.075) 0%, transparent 36%),
+        radial-gradient(ellipse at 15% 0%, rgba(73, 89, 160, 0.11) 0%, transparent 42%),
+        linear-gradient(145deg, #0a0d17 0%, #06080e 52%, #080a12 100%);
+      transition: background 1s ease;
+    }
+
+    .grain {
+      position: fixed;
+      inset: 0;
+      z-index: 2;
+      pointer-events: none;
+      opacity: .16;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.13'/%3E%3C/svg%3E");
+      mix-blend-mode: soft-light;
+    }
+
+    .ui { position: fixed; inset: 0; z-index: 3; pointer-events: none; }
+    .ui button, .ui input, .ui summary, .control-panel, .model-dock, .camera-card { pointer-events: auto; }
+
+    .topbar {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 82px;
+      padding: 22px 28px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .brand { display: flex; align-items: center; gap: 12px; }
+
+    .brand-mark {
+      width: 35px;
+      height: 35px;
+      border: 1px solid rgba(255,255,255,.13);
+      border-radius: 11px;
+      display: grid;
+      place-items: center;
+      background: rgba(255,255,255,.035);
+      box-shadow: inset 0 0 20px rgba(var(--accent-rgb), .06);
+    }
+
+    .brand-mark svg { width: 20px; height: 20px; color: var(--accent); transition: color .5s; }
+    .brand-title { font-size: 15px; font-weight: 600; letter-spacing: .08em; line-height: 1.2; }
+    .brand-subtitle { margin-top: 5px; color: var(--muted); font-size: 10px; letter-spacing: .18em; text-transform: uppercase; }
+    .top-actions { display: flex; align-items: center; gap: 9px; }
+
+    .render-status {
+      height: 36px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-right: 8px;
+      color: var(--muted);
+      font-size: 11px;
+      letter-spacing: .04em;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .status-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #65d9b3;
+      box-shadow: 0 0 10px rgba(101,217,179,.55);
+    }
+
+    .icon-button {
+      width: 38px;
+      height: 38px;
+      display: grid;
+      place-items: center;
+      padding: 0;
+      border-radius: 10px;
+      border: 1px solid var(--panel-border);
+      background: rgba(15,18,28,.58);
+      backdrop-filter: blur(16px);
+      cursor: pointer;
+      transition: background .2s, border-color .2s, transform .2s;
+    }
+
+    .icon-button:hover { background: rgba(255,255,255,.09); border-color: rgba(255,255,255,.17); }
+    .icon-button:active { transform: scale(.94); }
+    .icon-button svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.7; }
+
+    .gesture-status {
+      position: absolute;
+      top: 27px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      min-height: 31px;
+      padding: 7px 13px;
+      border: 1px solid rgba(255,255,255,.065);
+      border-radius: 99px;
+      background: rgba(12,15,24,.44);
+      backdrop-filter: blur(12px);
+      color: #a7b0c0;
+      font-size: 11px;
+      letter-spacing: .03em;
+      white-space: nowrap;
+    }
+
+    .gesture-status svg { width: 14px; height: 14px; color: var(--accent); fill: none; stroke: currentColor; stroke-width: 1.5; }
+
+    .control-panel {
+      position: absolute;
+      top: 98px;
+      right: 26px;
+      width: 258px;
+      border: 1px solid var(--panel-border);
+      border-radius: 18px;
+      background: var(--panel);
+      backdrop-filter: blur(24px) saturate(125%);
+      box-shadow: 0 18px 60px rgba(0,0,0,.24), inset 0 1px 0 rgba(255,255,255,.025);
+      overflow: hidden;
+      transition: opacity .25s var(--ease), transform .25s var(--ease);
+    }
+
+    body:not(.controls-open) .control-panel { opacity: 0; transform: translateX(12px); pointer-events: none; }
+
+    .panel-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 18px 19px 15px;
+    }
+
+    .panel-title { font-size: 13px; font-weight: 600; letter-spacing: .04em; }
+    .panel-tag { color: var(--subtle); font-size: 9px; letter-spacing: .15em; text-transform: uppercase; }
+    .panel-section { padding: 16px 19px; border-top: 1px solid rgba(255,255,255,.065); }
+    .section-label { display: block; color: var(--muted); font-size: 10px; letter-spacing: .08em; margin-bottom: 12px; }
+
+    .color-row { display: flex; gap: 9px; }
+
+    .color-field {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      min-width: 0;
+      padding: 8px 10px;
+      border: 1px solid rgba(255,255,255,.075);
+      border-radius: 10px;
+      background: rgba(255,255,255,.025);
+      color: #b6bdca;
+      font-size: 11px;
+      cursor: pointer;
+    }
+
+    .color-field input {
+      width: 22px;
+      height: 22px;
+      padding: 0;
+      border: 0;
+      border-radius: 7px;
+      overflow: hidden;
+      background: none;
+      cursor: pointer;
+    }
+
+    .color-field input::-webkit-color-swatch-wrapper { padding: 0; }
+    .color-field input::-webkit-color-swatch { border: 0; border-radius: 6px; }
+    .color-field input::-moz-color-swatch { border: 0; border-radius: 6px; }
+
+    .swatches { display: flex; align-items: center; gap: 10px; margin-top: 13px; }
+
+    .swatch {
+      width: 22px;
+      height: 22px;
+      padding: 0;
+      border: 3px solid #161a25;
+      border-radius: 50%;
+      background: linear-gradient(135deg, var(--c1), var(--c2));
+      box-shadow: 0 0 0 1px rgba(255,255,255,.08);
+      cursor: pointer;
+      transition: transform .2s, box-shadow .2s;
+    }
+
+    .swatch:hover { transform: scale(1.16); box-shadow: 0 0 0 1px rgba(255,255,255,.3); }
+
+    .camera-button {
+      width: 100%;
+      min-height: 42px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 9px;
+      border: 1px solid rgba(var(--accent-rgb), .3);
+      border-radius: 11px;
+      background: rgba(var(--accent-rgb), .12);
+      color: #f7dce5;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background .2s, border-color .2s, transform .2s;
+    }
+
+    .camera-button:hover { background: rgba(var(--accent-rgb), .2); border-color: rgba(var(--accent-rgb), .5); }
+    .camera-button:active { transform: scale(.98); }
+    .camera-button:disabled { opacity: .55; cursor: wait; }
+    .camera-button.active { color: #d8f9ed; border-color: rgba(101,217,179,.28); background: rgba(101,217,179,.1); }
+    .camera-button svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; }
+
+    .hand-metrics { margin-top: 15px; }
+    .metric-head { display: flex; align-items: center; justify-content: space-between; color: var(--muted); font-size: 10px; }
+    #openValue { color: #c8d0dd; font-variant-numeric: tabular-nums; }
+    .meter { height: 3px; margin-top: 9px; border-radius: 4px; overflow: hidden; background: rgba(255,255,255,.075); }
+    .meter-fill { width: 0%; height: 100%; border-radius: inherit; background: var(--accent); box-shadow: 0 0 10px rgba(var(--accent-rgb),.5); transition: width .12s linear; }
+
+    .guide { border-top: 1px solid rgba(255,255,255,.065); }
+    .guide summary { padding: 14px 19px; list-style: none; display: flex; justify-content: space-between; color: var(--muted); font-size: 10px; cursor: pointer; }
+    .guide summary::-webkit-details-marker { display: none; }
+    .guide summary::after { content: "+"; color: var(--subtle); font-size: 14px; line-height: 12px; }
+    .guide[open] summary::after { content: "−"; }
+    .guide-content { display: grid; gap: 11px; padding: 0 19px 16px; }
+    .guide-item { display: flex; gap: 10px; align-items: flex-start; color: #a2abba; font-size: 10px; line-height: 1.55; }
+    .guide-icon { flex: 0 0 19px; height: 19px; display: grid; place-items: center; border-radius: 6px; background: rgba(255,255,255,.05); color: var(--accent); font-size: 11px; }
+
+    .rotate-row { display: flex; align-items: center; justify-content: space-between; padding: 13px 19px; border-top: 1px solid rgba(255,255,255,.065); color: var(--muted); font-size: 10px; }
+    .switch { position: relative; width: 29px; height: 17px; }
+    .switch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+    .switch-track { position: absolute; inset: 0; border-radius: 20px; background: #303645; cursor: pointer; transition: background .2s; }
+    .switch-track::after { content: ""; position: absolute; top: 3px; left: 3px; width: 11px; height: 11px; border-radius: 50%; background: #929bab; transition: transform .2s, background .2s; }
+    .switch input:checked + .switch-track { background: rgba(var(--accent-rgb), .35); }
+    .switch input:checked + .switch-track::after { transform: translateX(12px); background: var(--accent); }
+    .switch input:focus-visible + .switch-track { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+    .model-dock {
+      position: absolute;
+      left: 50%;
+      bottom: 23px;
+      transform: translateX(-50%);
+      display: flex;
+      gap: 4px;
+      padding: 6px;
+      border: 1px solid var(--panel-border);
+      border-radius: 17px;
+      background: rgba(13,16,25,.76);
+      backdrop-filter: blur(24px) saturate(130%);
+      box-shadow: 0 15px 50px rgba(0,0,0,.27), inset 0 1px 0 rgba(255,255,255,.025);
+    }
+
+    .model-button {
+      position: relative;
+      width: 76px;
+      height: 62px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 0;
+      border: 0;
+      border-radius: 11px;
+      background: transparent;
+      color: #737e90;
+      cursor: pointer;
+      transition: color .25s, background .25s, transform .2s;
+    }
+
+    .model-button:hover { color: #c7ceda; background: rgba(255,255,255,.04); }
+    .model-button:active { transform: scale(.96); }
+    .model-button.active { color: var(--accent); background: rgba(var(--accent-rgb), .1); }
+    .model-button.active::after { content: ""; position: absolute; bottom: 4px; width: 12px; height: 2px; border-radius: 3px; background: var(--accent); box-shadow: 0 0 8px rgba(var(--accent-rgb),.5); }
+    .model-button svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.35; stroke-linecap: round; stroke-linejoin: round; }
+    .model-button span { font-size: 10px; letter-spacing: .04em; }
+
+    .scene-caption {
+      position: absolute;
+      left: 29px;
+      bottom: 31px;
+      color: var(--subtle);
+      font-size: 9px;
+      letter-spacing: .15em;
+      text-transform: uppercase;
+    }
+
+    .scene-caption strong { display: block; margin-bottom: 6px; color: #9aa4b4; font-size: 11px; font-weight: 400; letter-spacing: .12em; }
+
+    .camera-card {
+      position: absolute;
+      left: 27px;
+      bottom: 85px;
+      width: 190px;
+      height: 126px;
+      border: 1px solid var(--panel-border);
+      border-radius: 14px;
+      overflow: hidden;
+      background: #0d111b;
+      box-shadow: 0 12px 35px rgba(0,0,0,.25);
+      opacity: 0;
+      transform: translateY(8px);
+      pointer-events: none;
+      transition: opacity .3s, transform .3s;
+    }
+
+    .camera-card.active { opacity: 1; transform: translateY(0); }
+    .camera-card video, .camera-card canvas { position: absolute; width: 100%; height: 100%; object-fit: cover; }
+    .camera-card video { transform: scaleX(-1); opacity: .68; filter: saturate(.65) contrast(1.06); }
+    .camera-card canvas { z-index: 1; }
+    .camera-label { position: absolute; z-index: 2; top: 9px; left: 10px; display: flex; align-items: center; gap: 6px; color: rgba(255,255,255,.74); font-size: 9px; letter-spacing: .06em; text-shadow: 0 1px 4px #000; }
+    .camera-label::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: #65d9b3; box-shadow: 0 0 8px #65d9b3; }
+
+    .toast {
+      position: absolute;
+      left: 50%;
+      bottom: 108px;
+      transform: translate(-50%, 10px);
+      max-width: min(480px, calc(100vw - 32px));
+      padding: 10px 15px;
+      border: 1px solid rgba(255,255,255,.1);
+      border-radius: 10px;
+      background: rgba(18,22,33,.92);
+      backdrop-filter: blur(16px);
+      box-shadow: 0 10px 30px rgba(0,0,0,.25);
+      color: #c6ceda;
+      font-size: 11px;
+      line-height: 1.6;
+      text-align: center;
+      opacity: 0;
+      transition: opacity .25s, transform .25s;
+    }
+
+    .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+    .loading {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 17px;
+      background: #070910;
+      transition: opacity .65s ease, visibility .65s;
+    }
+
+    .loading.done { opacity: 0; visibility: hidden; }
+    .loader-orbit { position: relative; width: 44px; height: 44px; border: 1px solid rgba(255,255,255,.08); border-radius: 50%; animation: orbit 2.2s linear infinite; }
+    .loader-orbit::before { content: ""; position: absolute; top: 2px; left: 50%; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 16px var(--accent); }
+    .loading-title { font-size: 12px; letter-spacing: .16em; color: #c3cbd7; }
+    .loading-note { max-width: 340px; padding: 0 20px; color: var(--subtle); font-size: 10px; line-height: 1.6; text-align: center; }
+    @keyframes orbit { to { transform: rotate(360deg); } }
+
+    @media (max-width: 1120px) {
+      .camera-card { bottom: 109px; }
+      .scene-caption { display: none; }
+      .gesture-status { top: 77px; }
+    }
+
+    @media (max-width: 760px) {
+      .topbar { height: 68px; padding: 15px 14px; }
+      .brand { gap: 9px; }
+      .brand-mark { width: 33px; height: 33px; }
+      .brand-title { font-size: 13px; }
+      .brand-subtitle { display: none; }
+      .render-status { display: none; }
+      .top-actions { gap: 7px; }
+      .icon-button { width: 35px; height: 35px; }
+      .gesture-status { top: 72px; max-width: calc(100vw - 28px); font-size: 10px; }
+      .control-panel { top: 115px; right: 12px; width: 230px; max-height: calc(100vh - 225px); overflow-y: auto; }
+      .panel-head { padding: 15px 16px 13px; }
+      .panel-section { padding: 14px 16px; }
+      .guide summary, .rotate-row { padding-left: 16px; padding-right: 16px; }
+      .guide-content { padding-left: 16px; padding-right: 16px; }
+      .model-dock { left: 12px; right: 12px; bottom: 12px; transform: none; overflow-x: auto; justify-content: flex-start; scrollbar-width: none; border-radius: 15px; }
+      .model-dock::-webkit-scrollbar { display: none; }
+      .model-button { flex: 0 0 61px; width: 61px; height: 57px; }
+      .model-button svg { width: 20px; height: 20px; }
+      .camera-card { left: 13px; bottom: 90px; width: 135px; height: 91px; border-radius: 11px; }
+      .toast { bottom: 88px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+    }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body class="controls-open">
+  <div class="backdrop"></div>
+  <div id="scene" aria-label="可拖动旋转的三维粒子场景"></div>
+  <div class="grain"></div>
+
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 2c.6 5.9 4.1 9.4 10 10-5.9.6-9.4 4.1-10 10-.6-5.9-4.1-9.4-10-10 5.9-.6 9.4-4.1 10-10Z" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M19 2v4M21 4h-4" fill="none" stroke="currentColor" stroke-width="1.2"/></symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h3M11 17h9M14 4v6M7 14v6"/></symbol>
+    <symbol id="i-fullscreen" viewBox="0 0 24 24"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"/></symbol>
+    <symbol id="i-hand" viewBox="0 0 24 24"><path d="M8 12V5.5a1.5 1.5 0 0 1 3 0V11M11 10V3.5a1.5 1.5 0 0 1 3 0V10M14 10V5a1.5 1.5 0 0 1 3 0v7M17 9a1.5 1.5 0 0 1 3 0v5c0 4-2.5 7-6.5 7H12c-2 0-3.2-.8-4.3-2.4L4.4 14a1.6 1.6 0 0 1 2.4-2.1L8 13"/></symbol>
+    <symbol id="i-camera" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="14" rx="3"/><path d="m8 6 1.3-2h5.4L16 6M9 13a3 3 0 1 0 6 0 3 3 0 0 0-6 0Z"/></symbol>
+    <symbol id="i-heart" viewBox="0 0 24 24"><path d="M20.8 5.8a5.2 5.2 0 0 0-7.4 0L12 7.2l-1.4-1.4a5.2 5.2 0 1 0-7.4 7.4L12 22l8.8-8.8a5.2 5.2 0 0 0 0-7.4Z"/></symbol>
+    <symbol id="i-flower" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2.3"/><path d="M12 9.5C8 7 9 2 12 2s4 5 0 7.5ZM14.5 12c2.5-4 7.5-3 7.5 0s-5 4-7.5 0ZM12 14.5c4 2.5 3 7.5 0 7.5s-4-5 0-7.5ZM9.5 12c-2.5 4-7.5 3-7.5 0s5-4 7.5 0Z"/></symbol>
+    <symbol id="i-saturn" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/><path d="M3 16.5c-2.2-1.3 2-5.2 8.8-8.5S23 4.3 21 7s-6.5 5.3-10.5 6.8"/></symbol>
+    <symbol id="i-fireworks" viewBox="0 0 24 24"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M18.4 5.6l-2.8 2.8M8.4 15.6l-2.8 2.8"/><circle cx="12" cy="12" r="2"/></symbol>
+    <symbol id="i-earth" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3.5 9h17M3.5 15h17M12 3c3 3.3 3 14.7 0 18M12 3c-3 3.3-3 14.7 0 18"/></symbol>
+    <symbol id="i-landscape" viewBox="0 0 24 24"><path d="m2 20 6.5-11 3 5 3.5-8 7 14H2ZM6.5 9l2 2 1.5-2M13.5 9l1.5 2 1.5-2"/></symbol>
+    <symbol id="i-cereus" viewBox="0 0 24 24"><path d="M12 12C7 8 10 2 12 2s5 6 0 10ZM12 12c4-5 10-2 10 0s-6 5-10 0ZM12 12c5 4 2 10 0 10s-5-6 0-10ZM12 12c-4 5-10 2-10 0s6-5 10 0Z"/><circle cx="12" cy="12" r="1.5"/></symbol>
+  </svg>
+
+  <div class="ui">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark"><svg><use href="#i-spark"/></svg></div>
+        <div><div class="brand-title">浮光粒子</div><div class="brand-subtitle">Gesture particle field</div></div>
+      </div>
+      <div class="top-actions">
+        <div class="render-status"><span class="status-dot"></span><span id="fps">-- FPS</span></div>
+        <button class="icon-button" id="controlsToggle" aria-label="显示或隐藏控制面板" aria-expanded="true" title="控制面板"><svg><use href="#i-sliders"/></svg></button>
+        <button class="icon-button" id="fullscreenButton" aria-label="进入全屏" title="全屏 · F"><svg><use href="#i-fullscreen"/></svg></button>
+      </div>
+    </header>
+
+    <div class="gesture-status" role="status" aria-live="polite">
+      <svg><use href="#i-hand"/></svg><span id="gestureLabel">拖动旋转 · 滚轮缩放</span>
+    </div>
+
+    <aside class="control-panel" id="controlPanel" aria-label="粒子控制面板">
+      <div class="panel-head"><span class="panel-title">粒子控制</span><span class="panel-tag">Live</span></div>
+      <section class="panel-section">
+        <span class="section-label">粒子色彩</span>
+        <div class="color-row">
+          <label class="color-field"><input id="primaryColor" type="color" value="#ff5d8f" aria-label="粒子主色"><span>主色</span></label>
+          <label class="color-field"><input id="secondaryColor" type="color" value="#ffb3c8" aria-label="粒子辅色"><span>辅色</span></label>
+        </div>
+        <div class="swatches" aria-label="推荐配色">
+          <button class="swatch" style="--c1:#ff5d8f;--c2:#ffb3c8" data-primary="#ff5d8f" data-secondary="#ffb3c8" aria-label="樱粉配色"></button>
+          <button class="swatch" style="--c1:#7c6cff;--c2:#4de8ff" data-primary="#7c6cff" data-secondary="#4de8ff" aria-label="星云配色"></button>
+          <button class="swatch" style="--c1:#f0a55a;--c2:#fff0c2" data-primary="#f0a55a" data-secondary="#fff0c2" aria-label="鎏金配色"></button>
+          <button class="swatch" style="--c1:#24bca5;--c2:#b9e99a" data-primary="#24bca5" data-secondary="#b9e99a" aria-label="青绿配色"></button>
+          <button class="swatch" style="--c1:#8395ff;--c2:#f3efff" data-primary="#8395ff" data-secondary="#f3efff" aria-label="月光配色"></button>
+        </div>
+      </section>
+      <section class="panel-section">
+        <span class="section-label">手势控制</span>
+        <button class="camera-button" id="cameraButton"><svg><use href="#i-camera"/></svg><span>开启摄像头</span></button>
+        <div class="hand-metrics">
+          <div class="metric-head"><span id="handState">摄像头未开启</span><span id="openValue">--</span></div>
+          <div class="meter" aria-label="手掌张开程度"><div class="meter-fill" id="openMeter"></div></div>
+        </div>
+      </section>
+      <details class="guide">
+        <summary>手势指南</summary>
+        <div class="guide-content">
+          <div class="guide-item"><span class="guide-icon">✋</span><span>张开手掌扩散粒子，握拳让粒子聚拢。</span></div>
+          <div class="guide-item"><span class="guide-icon">☝</span><span>仅伸出食指，左右摇摆旋转；前后移动手掌拉近拉远。</span></div>
+          <div class="guide-item"><span class="guide-icon">↔</span><span>没有摄像头时，可拖动旋转、滚轮缩放。</span></div>
+        </div>
+      </details>
+      <div class="rotate-row"><span>闲置时自动旋转</span><label class="switch"><input id="autoRotate" type="checkbox" checked aria-label="闲置时自动旋转"><span class="switch-track"></span></label></div>
+    </aside>
+
+    <div class="camera-card" id="cameraCard">
+      <video id="video" playsinline muted></video>
+      <canvas id="handCanvas"></canvas>
+      <span class="camera-label">单手追踪</span>
+    </div>
+
+    <div class="scene-caption"><strong id="sceneName">01 / HEART</strong><span id="particleCount">52,000 particles</span></div>
+
+    <nav class="model-dock" aria-label="选择粒子模型">
+      <button class="model-button active" data-model="0" aria-pressed="true" title="爱心 · 1"><svg><use href="#i-heart"/></svg><span>爱心</span></button>
+      <button class="model-button" data-model="1" aria-pressed="false" title="花朵 · 2"><svg><use href="#i-flower"/></svg><span>花朵</span></button>
+      <button class="model-button" data-model="2" aria-pressed="false" title="土星 · 3"><svg><use href="#i-saturn"/></svg><span>土星</span></button>
+      <button class="model-button" data-model="3" aria-pressed="false" title="烟花 · 4"><svg><use href="#i-fireworks"/></svg><span>烟花</span></button>
+      <button class="model-button" data-model="4" aria-pressed="false" title="地球 · 5"><svg><use href="#i-earth"/></svg><span>地球</span></button>
+      <button class="model-button" data-model="5" aria-pressed="false" title="千里江山 · 6"><svg><use href="#i-landscape"/></svg><span>千里江山</span></button>
+      <button class="model-button" data-model="6" aria-pressed="false" title="昙花 · 7"><svg><use href="#i-cereus"/></svg><span>昙花</span></button>
+    </nav>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  </div>
+
+  <div class="loading" id="loading">
+    <div class="loader-orbit"></div>
+    <div class="loading-title">正在构建粒子宇宙</div>
+    <div class="loading-note" id="loadingNote">首次打开需联网加载 Three.js，随后即可实时交互</div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    const TAU = Math.PI * 2;
+    const clamp = (value, min = 0, max = 1) => Math.min(max, Math.max(min, value));
+    const ease = value => 1 - Math.pow(1 - clamp(value), 3);
+    const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const compact = matchMedia('(max-width: 760px)').matches;
+    const COUNT = compact ? 36000 : 52000;
+    const modelInfo = [
+      { name: 'HEART', colors: ['#ff5d8f', '#ffb3c8'], fit: 1, rotX: .05, rotY: 0, sway: 0 },
+      { name: 'BLOOM', colors: ['#ff7db7', '#ffd37d'], fit: .95, rotX: .06, rotY: 0, sway: .24 },
+      { name: 'SATURN', colors: ['#e9a75c', '#fff0c2'], fit: .94, rotX: .05, rotY: 0, sway: 0 },
+      { name: 'FIREWORKS', colors: ['#7c6cff', '#4de8ff'], fit: .88, rotX: .05, rotY: 0, sway: 0 },
+      { name: 'EARTH', colors: ['#2e82e8', '#6fe3ae'], fit: .96, rotX: .16, rotY: 0, sway: 0 },
+      { name: 'LANDSCAPE', colors: ['#24bca5', '#b9e99a'], fit: .78, rotX: .26, rotY: 0, sway: .16 },
+      { name: 'EPIPHYLLUM', colors: ['#9d8ee8', '#f8f3ff'], fit: .92, rotX: .07, rotY: 0, sway: .24 }
+    ];
+
+    const $ = id => document.getElementById(id);
+    const loading = $('loading');
+    const toast = $('toast');
+    let toastTimer;
+    let renderer;
+
+    function showToast(message, duration = 3400) {
+      clearTimeout(toastTimer);
+      toast.textContent = message;
+      toast.classList.add('show');
+      toastTimer = setTimeout(() => toast.classList.remove('show'), duration);
+    }
+
+    if (compact) {
+      document.body.classList.remove('controls-open');
+      $('controlsToggle').setAttribute('aria-expanded', 'false');
+    }
+    if (reducedMotion) $('autoRotate').checked = false;
+
+    try {
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+    } catch (error) {
+      $('loadingNote').textContent = '当前浏览器无法启动 WebGL，请使用最新版 Chrome 或 Edge 并开启硬件加速。';
+      throw error;
+    }
+
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    renderer.setSize(innerWidth, innerHeight);
+    renderer.setClearColor(0x070910, 0);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    $('scene').appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, .1, 100);
+    camera.position.set(0, .15, 9.4);
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = .065;
+    controls.enablePan = false;
+    controls.minDistance = 5.4;
+    controls.maxDistance = 15;
+    controls.target.set(0, 0, 0);
+
+    const particleGroup = new THREE.Group();
+    scene.add(particleGroup);
+
+    const positions = new Float32Array(COUNT * 3);
+    const targets = new Float32Array(COUNT * 3);
+    const sizes = new Float32Array(COUNT);
+    const tones = new Float32Array(COUNT);
+    const seeds = new Float32Array(COUNT * 4);
+    const kinds = new Float32Array(COUNT);
+
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3).setUsage(THREE.DynamicDrawUsage));
+    geometry.setAttribute('aTarget', new THREE.BufferAttribute(targets, 3).setUsage(THREE.DynamicDrawUsage));
+    geometry.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1).setUsage(THREE.DynamicDrawUsage));
+    geometry.setAttribute('aTone', new THREE.BufferAttribute(tones, 1).setUsage(THREE.DynamicDrawUsage));
+    geometry.setAttribute('aSeed', new THREE.BufferAttribute(seeds, 4).setUsage(THREE.DynamicDrawUsage));
+    geometry.setAttribute('aKind', new THREE.BufferAttribute(kinds, 1).setUsage(THREE.DynamicDrawUsage));
+
+    const uniforms = {
+      uTime: { value: 0 },
+      uMorph: { value: 0 },
+      uSpread: { value: .38 },
+      uZoom: { value: 1 },
+      uFit: { value: 1 },
+      uPixelRatio: { value: renderer.getPixelRatio() },
+      uColorA: { value: new THREE.Color(modelInfo[0].colors[0]) },
+      uColorB: { value: new THREE.Color(modelInfo[0].colors[1]) },
+      uModel: { value: 0 }
+    };
+
+    const material = new THREE.ShaderMaterial({
+      uniforms,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      vertexShader: `
+        attribute vec3 aTarget;
+        attribute float aSize;
+        attribute float aTone;
+        attribute vec4 aSeed;
+        attribute float aKind;
+        uniform float uTime;
+        uniform float uMorph;
+        uniform float uSpread;
+        uniform float uZoom;
+        uniform float uFit;
+        uniform float uPixelRatio;
+        uniform float uModel;
+        uniform vec3 uColorA;
+        uniform vec3 uColorB;
+        varying vec3 vColor;
+        varying float vAlpha;
+        varying float vTone;
+
+        void main() {
+          float m = 1.0 - pow(1.0 - clamp(uMorph, 0.0, 1.0), 3.0);
+          vec3 p = mix(position, aTarget, m);
+          float alpha = (0.78 + aSeed.z * 0.22) * aSeed.w;
+
+          if (uModel > 2.5 && uModel < 3.5) {
+            float life = fract(uTime * 0.17 + aKind * 0.287);
+            float delay = aSeed.x * 0.22;
+            float t = clamp((life - delay) / (1.0 - delay), 0.0, 1.0);
+            float expansion = 1.0 - pow(1.0 - t, 3.0);
+            vec3 origin = vec3(-1.85, 0.45, -0.3);
+            if (aKind > 0.5 && aKind < 1.5) origin = vec3(1.7, 0.95, -0.6);
+            if (aKind > 1.5) origin = vec3(0.0, -0.55, 0.35);
+            vec3 firework = origin + normalize(aTarget) * expansion * (1.7 + aSeed.y * 1.7);
+            firework.y -= t * t * 1.4;
+            p = mix(p, firework, m);
+            alpha *= smoothstep(0.0, 0.045, life) * (1.0 - smoothstep(0.76, 1.0, life));
+            alpha *= 1.4;
+          }
+
+          if (uModel > 3.5 && uModel < 4.5 && aKind > 1.5 && aKind < 2.5) {
+            float drift = uTime * 0.032 * m;
+            float cd = cos(drift);
+            float sd = sin(drift);
+            p.xz = vec2(p.x * cd + p.z * sd, -p.x * sd + p.z * cd);
+          }
+
+          if (uModel > 4.5 && uModel < 5.5 && aKind > 2.5 && aKind < 3.5) {
+            p.x += sin(uTime * 0.25 + aSeed.x * 6.2831) * 0.22 * m;
+          }
+
+          if (uModel > 5.5 && aKind > 3.5) {
+            float phase = fract(uTime * 0.075 + aSeed.x);
+            p.y += phase * 0.65 * m;
+            p.x += sin(uTime * 0.7 + aSeed.y * 6.2831) * 0.08 * m;
+            alpha *= sin(phase * 3.14159) * (0.55 + 0.45 * sin(uTime * 2.1 + aSeed.z * 12.566));
+          }
+
+          float gatherScale = mix(0.66, 1.14, uSpread);
+          p *= gatherScale * uZoom * uFit;
+          vec3 direction = normalize(p + vec3(0.0001));
+          float diffusion = pow(uSpread, 2.2) * (0.08 + aSeed.y * 1.18);
+          p += direction * diffusion;
+          float breathing = sin(uTime * 0.75 + aSeed.x * 6.2831) * 0.009 * (0.3 + uSpread);
+          p += direction * breathing;
+
+          vec3 vCol = mix(uColorA, uColorB, clamp(aTone, 0.0, 1.0));
+
+          if (uModel > 0.5 && uModel < 1.5) {
+            if (aKind < 0.5) vCol *= 1.48;
+            else if (aKind < 1.5) vCol = mix(vCol, vec3(1.0, 0.86, 0.42), 0.52) * 1.45;
+            else if (aKind < 2.5) vCol = mix(uColorA, uColorB, clamp(aTone + 0.24, 0.0, 1.0)) * 1.95;
+            else vCol = mix(vCol, vec3(0.32, 0.92, 0.64), 0.65) * 1.52;
+          } else if (uModel > 3.5 && uModel < 4.5) {
+            vec3 worldPosition = (modelMatrix * vec4(p, 1.0)).xyz;
+            vec3 worldNormal = normalize(mat3(modelMatrix) * normalize(p + vec3(0.0001)));
+            float facing = dot(worldNormal, normalize(cameraPosition - worldPosition));
+            if (aKind > 2.5 && aKind < 3.5) {
+              float limb = pow(1.0 - clamp(abs(facing), 0.0, 1.0), 2.35);
+              alpha *= mix(1.0, limb * 2.1, m);
+              vCol = mix(uColorA, vec3(0.50, 0.86, 1.0), 0.52) * 1.95;
+            } else {
+              alpha *= mix(1.0, smoothstep(-0.04, 0.22, facing), m);
+              if (aKind < 0.5) vCol *= 1.55;
+              else if (aKind < 1.5) vCol *= 1.78;
+              else if (aKind < 2.5) vCol = mix(vCol, vec3(0.95, 0.98, 1.0), 0.86) * 1.55;
+              else vCol = mix(vCol, vec3(0.86, 0.95, 1.0), 0.72) * 1.65;
+            }
+          } else if (uModel > 4.5 && uModel < 5.5) {
+            if (aKind < 0.5) vCol *= 1.48;
+            else if (aKind < 1.5) vCol = mix(vCol, vec3(1.0, 0.78, 0.26), 0.42) * 1.52;
+            else if (aKind < 2.5) vCol = mix(uColorA, vec3(0.45, 0.88, 1.0), clamp(aTone * 0.72, 0.22, 0.82)) * 1.42;
+            else if (aKind < 3.5) vCol = mix(uColorB, vec3(0.84, 0.96, 1.0), 0.55) * 1.15;
+            else vCol = mix(uColorB, vec3(1.0, 0.68, 0.18), 0.82) * 1.58;
+          } else if (uModel > 5.5) {
+            if (aKind < 0.5) vCol *= 1.62;
+            else if (aKind < 1.5) vCol *= 1.88;
+            else if (aKind < 2.5) vCol = mix(vCol, vec3(1.0, 0.85, 0.44), 0.62) * 1.55;
+            else if (aKind < 3.5) vCol = mix(vCol, vec3(0.32, 0.86, 0.68), 0.60) * 1.50;
+            else vCol = mix(uColorB, vec3(0.94, 0.97, 1.0), 0.58) * 1.55;
+          }
+
+          vec4 mvPosition = modelViewMatrix * vec4(p, 1.0);
+          gl_Position = projectionMatrix * mvPosition;
+          float perspective = clamp(110.0 / -mvPosition.z, 5.0, 26.0);
+          gl_PointSize = aSize * perspective * uPixelRatio * (0.88 + uSpread * 0.22);
+          if (uModel > 0.5 && uModel < 1.5) gl_PointSize *= 1.28;
+          else if (uModel > 2.5 && uModel < 3.5) gl_PointSize *= 1.4;
+          else if (uModel > 3.5 && uModel < 4.5) gl_PointSize *= 1.18;
+          else if (uModel > 4.5 && uModel < 5.5) gl_PointSize *= 1.34;
+          else if (uModel > 5.5) gl_PointSize *= 1.30;
+          vColor = vCol;
+          vAlpha = alpha;
+          vTone = aTone;
+        }
+      `,
+      fragmentShader: `
+        varying vec3 vColor;
+        varying float vAlpha;
+        varying float vTone;
+
+        void main() {
+          vec2 uv = gl_PointCoord - 0.5;
+          float d = length(uv) * 2.0;
+          if (d > 1.0) discard;
+          float glow = pow(max(0.0, 1.0 - d), 2.1);
+          float core = smoothstep(0.32, 0.0, d);
+          float alpha = (glow * 0.62 + core * 0.72) * vAlpha;
+          gl_FragColor = vec4(vColor * (1.02 + core * 0.85), alpha);
+        }
+      `
+    });
+
+    const particles = new THREE.Points(geometry, material);
+    particles.frustumCulled = false;
+    particleGroup.add(particles);
+
+    const starCount = compact ? 550 : 1100;
+    const starPositions = new Float32Array(starCount * 3);
+    for (let i = 0; i < starCount; i++) {
+      starPositions[i * 3] = (Math.random() - .5) * 34;
+      starPositions[i * 3 + 1] = (Math.random() - .5) * 22;
+      starPositions[i * 3 + 2] = -4 - Math.random() * 18;
+    }
+    const starGeometry = new THREE.BufferGeometry();
+    starGeometry.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
+    const stars = new THREE.Points(starGeometry, new THREE.PointsMaterial({ color: 0x8093b8, size: .026, transparent: true, opacity: .48, depthWrite: false }));
+    scene.add(stars);
+
+    function randomFactory(model) {
+      let state = (0x9e3779b9 + model * 7919) >>> 0;
+      return () => {
+        state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+        return state / 4294967296;
+      };
+    }
+
+    function createData() {
+      return {
+        positions: new Float32Array(COUNT * 3),
+        sizes: new Float32Array(COUNT),
+        tones: new Float32Array(COUNT),
+        seeds: new Float32Array(COUNT * 4),
+        kinds: new Float32Array(COUNT)
+      };
+    }
+
+    function put(data, index, x, y, z, tone, kind, random, sizeScale = 1, alphaWeight = 1) {
+      data.positions[index * 3] = x;
+      data.positions[index * 3 + 1] = y;
+      data.positions[index * 3 + 2] = z;
+      data.tones[index] = clamp(tone);
+      data.kinds[index] = kind;
+      data.sizes[index] = (.07 + Math.pow(random(), 2) * .105) * sizeScale;
+      data.seeds[index * 4] = random();
+      data.seeds[index * 4 + 1] = random();
+      data.seeds[index * 4 + 2] = random();
+      data.seeds[index * 4 + 3] = alphaWeight;
+    }
+
+    function spherePoint(random) {
+      const y = random() * 2 - 1;
+      const angle = random() * TAU;
+      const radius = Math.sqrt(1 - y * y);
+      return [Math.cos(angle) * radius, y, Math.sin(angle) * radius];
+    }
+
+    function gaussian(random) {
+      return Math.sqrt(-2 * Math.log(Math.max(.00001, random()))) * Math.cos(TAU * random());
+    }
+
+    function heartData() {
+      const data = createData();
+      const random = randomFactory(0);
+      for (let i = 0; i < COUNT; i++) {
+        const angle = random() * TAU;
+        const outline = i < COUNT * .18;
+        const radius = outline ? .96 + random() * .04 : Math.sqrt(random());
+        const x = 16 * Math.pow(Math.sin(angle), 3) * .14 * radius;
+        const heartY = 13 * Math.cos(angle) - 5 * Math.cos(2 * angle) - 2 * Math.cos(3 * angle) - Math.cos(4 * angle);
+        const y = heartY * .135 * radius + .25;
+        const depth = .98 * Math.pow(Math.max(0, 1 - radius * radius), .55) + .025;
+        const z = (random() * 2 - 1) * depth * (outline ? .24 : 1);
+        put(data, i, x, y, z, .18 + clamp((y + 2.1) / 4) * .65 + random() * .15, 0, random);
+      }
+      return data;
+    }
+
+    function flowerData() {
+      const data = createData();
+      const random = randomFactory(1);
+      const tilt = .88;
+      const cosT = Math.cos(tilt), sinT = Math.sin(tilt);
+      const headY = .62, headZ = .12;
+      const toWorld = (lx, ly, lz) => [lx, ly * cosT - lz * sinT + headY, ly * sinT + lz * cosT + headZ];
+
+      const tiers = [
+        { petals: 5, baseR: .16, len: .92, maxW: .44, cup: .18, phase: .15, cut: .10,
+          rFn: t => .16 + (.62 * t - .12 * t * t) * .92,
+          yFn: t => .12 + Math.sin(t * Math.PI * .62) * .92 },
+        { petals: 7, baseR: .22, len: 1.42, maxW: .64, cup: .2, phase: .62, cut: .27,
+          rFn: t => .22 + t * 1.42 * .88,
+          yFn: t => .05 + Math.sin(t * Math.PI * .56) * .88 - Math.pow(t, 3) * .16 },
+        { petals: 9, baseR: .28, len: 1.88, maxW: .78, cup: .16, phase: .28, cut: .51,
+          rFn: t => .28 + t * 1.88,
+          yFn: t => -.04 + Math.sin(t * Math.PI * .72) * .58 - Math.pow(t, 2.4) * .38 },
+        { petals: 10, baseR: .32, len: 2.18, maxW: .84, cup: .12, phase: .95, cut: .75,
+          rFn: t => .32 + t * 2.18,
+          yFn: t => -.14 + Math.sin(t * Math.PI * .75) * .3 - t * t * .52 }
+      ];
+      const stamenCut = .83;
+      const sepalCut = .86;
+      const stemCut = .915;
+
+      for (let i = 0; i < COUNT; i++) {
+        const f = i / COUNT;
+        if (f < .75) {
+          let tierIdx = 0;
+          while (tierIdx < tiers.length - 1 && f >= tiers[tierIdx].cut) tierIdx++;
+          const tier = tiers[tierIdx];
+          const petal = Math.floor(random() * tier.petals);
+          const angle = petal / tier.petals * TAU + tier.phase + (random() - .5) * .02;
+          const part = random();
+          const isRim = part < .42;
+          const isVein = !isRim && part < .60;
+          const t = isRim ? Math.pow(random(), .72) : Math.pow(random(), .86);
+          const halfW = tier.maxW * Math.sin(Math.PI * t) * (.42 + .82 * Math.sin(Math.PI * .5 * t));
+          let s;
+          if (isRim) {
+            s = (random() < .5 ? -1 : 1) * (.94 + random() * .06);
+          } else if (isVein) {
+            const vein = (Math.floor(random() * 5) - 2) * .32;
+            s = clamp(vein * Math.pow(t, .35) + gaussian(random) * .018, -1, 1);
+          } else {
+            s = random() * 2 - 1;
+          }
+          const radial = tier.rFn(t) + (1 - s * s) * .06 * Math.sin(Math.PI * t);
+          const side = s * halfW;
+          const cup = (1 - s * s) * Math.sin(Math.PI * t) * (-tier.cup);
+          const ruffle = Math.sin(s * Math.PI * 2.2 + petal) * t * t * .055;
+          const ly = tier.yFn(t) + cup + ruffle + gaussian(random) * .009;
+          const lx = Math.cos(angle) * radial - Math.sin(angle) * side;
+          const lz = Math.sin(angle) * radial + Math.cos(angle) * side;
+          const [wx, wy, wz] = toWorld(lx, ly, lz);
+          const tone = .12 + tierIdx * .08 + t * .66 + (isRim ? .14 : 0) + random() * .05;
+          put(data, i, wx, wy, wz, tone, isRim || isVein ? 2 : 0, random,
+            isRim ? 1.36 : isVein ? 1.18 : 1.32,
+            isRim ? 1.48 : isVein ? 1.2 : .92);
+        } else if (f < stamenCut) {
+          const sf = (f - .75) / (stamenCut - .75);
+          let lx, ly, lz, tone, sizeScale, alphaW;
+          if (sf < .26) {
+            const k = sf / .26;
+            const ang = i * 2.3999632;
+            const r = .28 * Math.sqrt(k);
+            lx = Math.cos(ang) * r;
+            lz = Math.sin(ang) * r;
+            ly = .08 + .17 * (1 - k) + gaussian(random) * .012;
+            tone = .76 + (1 - k) * .2;
+            sizeScale = 1.08;
+            alphaW = .92;
+          } else {
+            const idx = Math.floor(random() * 54);
+            const ring = idx < 22 ? 0 : 1;
+            const ang = idx * 2.3999632;
+            const isAnther = sf > .74;
+            const u = isAnther ? .96 + random() * .04 : random();
+            const r0 = ring ? .24 : .14;
+            const r1 = ring ? .58 : .4;
+            const h1 = ring ? .52 : .42;
+            const r = r0 + (r1 - r0) * Math.pow(u, .85) + (isAnther ? gaussian(random) * .025 : 0);
+            lx = Math.cos(ang) * r;
+            lz = Math.sin(ang) * r;
+            ly = .12 + Math.sin(u * Math.PI * .65) * h1 + (isAnther ? gaussian(random) * .02 : 0);
+            tone = isAnther ? .95 + random() * .05 : .68 + u * .24;
+            sizeScale = isAnther ? 1.32 : .94;
+            alphaW = isAnther ? 1.35 : .88;
+          }
+          const [wx, wy, wz] = toWorld(lx, ly, lz);
+          put(data, i, wx, wy, wz, tone, 1, random, sizeScale, alphaW);
+        } else if (f < sepalCut) {
+          const sep = Math.floor(random() * 5);
+          const ang = sep / 5 * TAU + .42;
+          const t = Math.pow(random(), .85);
+          const isRim = random() < .42;
+          const halfW = .22 * Math.sin(Math.PI * t) * (1 - .38 * t);
+          const side = (isRim ? (random() < .5 ? -1 : 1) * .95 : random() * 2 - 1) * halfW;
+          const radial = .22 + t * 1.02;
+          const ly = -.18 - t * .28 - t * t * .22 + gaussian(random) * .01;
+          const lx = Math.cos(ang) * radial - Math.sin(ang) * side;
+          const lz = Math.sin(ang) * radial + Math.cos(ang) * side;
+          const [wx, wy, wz] = toWorld(lx, ly, lz);
+          put(data, i, wx, wy, wz, .24 + t * .45, 3, random, isRim ? 1.24 : 1.18, isRim ? 1.38 : .96);
+        } else if (f < stemCut) {
+          const u = random();
+          const ang = random() * TAU;
+          const rad = (.07 - u * .016) * (.68 + random() * .32);
+          const cx = Math.sin(u * Math.PI * 1.15) * .19 - u * .05;
+          const cy = .42 - u * 2.7;
+          const cz = -.12 - Math.sin(u * Math.PI * .9) * .22 - u * .12;
+          put(data, i, cx + Math.cos(ang) * rad, cy, cz + Math.sin(ang) * rad,
+            .2 + (1 - u) * .35, 3, random, 1.28, 1.26);
+        } else {
+          const rightLeaf = random() < .5;
+          const uAttach = rightLeaf ? .6 : .45;
+          const dir = rightLeaf ? 1 : -1;
+          const bx = Math.sin(uAttach * Math.PI * 1.15) * .19 - uAttach * .05;
+          const by = .42 - uAttach * 2.7;
+          const bz = -.12 - Math.sin(uAttach * Math.PI * .9) * .22 - uAttach * .12;
+          const t = Math.pow(random(), .84);
+          const part = random();
+          const isEdge = part < .34;
+          const isMidrib = !isEdge && part < .50;
+          const isLateral = !isEdge && !isMidrib && part < .62;
+          let s;
+          if (isEdge) s = (random() < .5 ? -1 : 1) * .96;
+          else if (isMidrib) s = gaussian(random) * .035;
+          else if (isLateral) {
+            const vIdx = Math.floor(random() * 4);
+            const vSide = random() < .5 ? -1 : 1;
+            const vStart = .22 + vIdx * .18;
+            s = vSide * clamp((t - vStart) * 2.6, 0, .94) + gaussian(random) * .02;
+          } else s = random() * 2 - 1;
+          const halfW = .44 * Math.pow(Math.sin(Math.PI * t), .85) * (1 - .2 * t);
+          const len = 1.48;
+          const along = t * len;
+          const archY = Math.sin(t * Math.PI * .78) * .34 - t * t * .28 + Math.abs(s) * .1 * Math.sin(Math.PI * t);
+          const yaw = dir * .32;
+          const wx = bx + dir * along * Math.cos(yaw) - Math.sin(yaw) * (s * halfW * .28);
+          const wy = by + archY + s * halfW * .22 + gaussian(random) * .009;
+          const wz = bz + along * .24 + s * halfW * .88;
+          put(data, i, wx, wy, wz, .24 + t * .55 + (isEdge || isMidrib ? .14 : 0), 3, random,
+            isEdge || isMidrib ? 1.28 : isLateral ? 1.18 : 1.26,
+            isEdge || isMidrib ? 1.45 : isLateral ? 1.22 : .92);
+        }
+      }
+      return data;
+    }
+
+    function saturnData() {
+      const data = createData();
+      const random = randomFactory(2);
+      const cosX = Math.cos(.55), sinX = Math.sin(.55);
+      const cosZ = Math.cos(-.16), sinZ = Math.sin(-.16);
+      for (let i = 0; i < COUNT; i++) {
+        let x, y, z, tone;
+        if (i < COUNT * .46) {
+          const p = spherePoint(random);
+          const r = 1.56 + (random() - .5) * .025;
+          x = p[0] * r; y = p[1] * r; z = p[2] * r;
+          tone = .18 + .5 * (.5 + .5 * Math.sin(y * 15)) + random() * .16;
+        } else {
+          let r = 2 + random() * 1.55;
+          if (r > 2.65 && r < 2.79) r += .15;
+          const angle = random() * TAU;
+          x = Math.cos(angle) * r;
+          z = Math.sin(angle) * r;
+          y = gaussian(random) * .026;
+          tone = .12 + (r - 2) / 1.55 * .76 + random() * .12;
+        }
+        const y1 = y * cosX - z * sinX;
+        const z1 = y * sinX + z * cosX;
+        const x2 = x * cosZ - y1 * sinZ;
+        const y2 = x * sinZ + y1 * cosZ;
+        put(data, i, x2, y2, z1, tone, 0, random, i < COUNT * .46 ? 1 : .9);
+      }
+      return data;
+    }
+
+    function fireworksData() {
+      const data = createData();
+      const random = randomFactory(3);
+      for (let i = 0; i < COUNT; i++) {
+        const spokes = 20;
+        const angle = Math.floor(random() * spokes) / spokes * TAU + gaussian(random) * .014;
+        const p = [Math.cos(angle), Math.sin(angle), gaussian(random) * .055];
+        const kind = Math.floor(random() * 3);
+        put(data, i, p[0], p[1], p[2], .04 + kind * .3 + random() * .3, kind, random, .9 + random() * .5);
+      }
+      return data;
+    }
+
+    const EARTH_LON0 = 65;
+    const WORLD_POLYGONS = [
+      // Africa
+      [[-17,15],[-16,21],[-13,28],[-6,36],[3,37],[10,37],[11,33],[15,32],[20,33],[25,32],[32,31],[34,27],[38,21],[43,12],[51,12],[49,5],[41,-1],[40,-11],[35,-19],[33,-26],[28,-33],[20,-35],[18,-33],[15,-26],[12,-17],[13,-6],[9,4],[2,6],[-8,5],[-14,9]],
+      // Madagascar
+      [[49,-12],[50,-16],[47,-25],[44,-25],[44,-18],[47,-14]],
+      // Eurasia (Iberia, Europe, Scandinavia, Siberia, China, SE Asia, India, Arabia, Mediterranean, Black Sea)
+      [[-9,37],[-9,43],[-2,43],[-5,48],[2,51],[8,54],[10,57],[14,54],[20,55],[24,57],[28,60],[23,61],[24,65.5],[20,64],[18,60],[14,56],[11,59],[5,59],[5,62],[11,65],[16,69],[26,71],[31,70],[40,67],[44,66],[52,68],[60,69],[68,71],[75,72],[86,73],[104,77],[115,74],[128,72],[142,72],[162,70],[178,66],[172,61],[162,59],[160,52],[156,51],[156,58],[148,59],[140,58],[136,54],[141,51],[135,44],[131,42],[129,39],[129,35],[126,35],[126,38],[124,40],[121,41],[118,39],[122,37],[120,35],[122,31],[121,28],[117,24],[114,22],[110,20],[108,21],[106,18],[109,13],[105,9],[101,13],[100,13],[101,8],[104,2],[102,1],[99,8],[98,16],[94,16],[91,22],[87,22],[85,19],[80,15],[80,9],[77,8],[75,13],[72,21],[69,23],[66,25],[60,25],[56,27],[49,30],[48,29],[51,25],[56,24],[59,22],[54,17],[45,13],[43,13],[40,18],[37,24],[34,29],[35,32],[36,36],[30,36],[27,38],[27,40],[35,42],[41,42],[38,45],[33,46],[29,46],[28,42],[24,40],[23,37],[20,40],[14,45],[16,42],[18,40],[16,38],[13,41],[9,44],[4,43],[0,39],[-5,36]],
+      // Great Britain, Ireland, Iceland
+      [[-5,50],[1,51],[1,53],[-2,56],[-3,58],[-6,57],[-5,54],[-5,52]],
+      [[-10,52],[-6,52],[-6,55],[-9,55]],
+      [[-24,64],[-14,64],[-14,66],[-23,66]],
+      // Sri Lanka, Japan, Taiwan, Philippines
+      [[80,9],[82,7],[80,6],[79,8]],
+      [[130,31],[133,34],[137,35],[141,36],[142,41],[145,44],[141,45],[139,40],[136,37],[131,34]],
+      [[121,25],[122,23],[121,22],[120,23]],
+      [[120,18],[123,14],[126,7],[123,7],[120,14]],
+      // Maritime SE Asia & Oceania
+      [[95,5],[100,2],[106,-6],[104,-6],[99,0],[95,3]],
+      [[106,-6],[114,-8],[114,-9],[106,-7]],
+      [[109,2],[117,6],[119,1],[116,-4],[111,-3]],
+      [[119,-5],[125,1],[123,-4],[120,-5]],
+      [[131,-1],[141,-2],[150,-10],[147,-10],[141,-8],[135,-5]],
+      [[114,-22],[122,-18],[130,-12],[136,-12],[137,-16],[141,-17],[142,-11],[146,-18],[153,-26],[153,-32],[150,-37],[141,-38],[137,-35],[131,-32],[122,-34],[115,-34],[113,-26]],
+      [[145,-41],[148,-41],[147,-43],[145,-43]],
+      [[173,-35],[178,-38],[175,-41],[171,-44],[167,-46],[167,-44],[173,-40],[174,-37]],
+      // North & Central America, Greenland, Baffin, Cuba
+      [[-166,60],[-165,66],[-156,71],[-135,69],[-115,69],[-95,68],[-84,65],[-92,62],[-94,58],[-88,55],[-79,52],[-78,61],[-72,62],[-64,59],[-55,52],[-60,46],[-67,45],[-70,42],[-75,38],[-81,31],[-80,25],[-82,25],[-83,29],[-90,29],[-97,26],[-97,20],[-92,18],[-87,21],[-88,16],[-83,15],[-83,10],[-78,8],[-80,7],[-85,10],[-92,15],[-105,19],[-110,24],[-113,31],[-117,32],[-122,37],[-124,42],[-125,49],[-135,57],[-148,60],[-160,56]],
+      [[-44,60],[-34,66],[-20,73],[-20,81],[-42,83],[-64,81],[-72,77],[-54,70],[-51,64]],
+      [[-82,73],[-65,67],[-66,62],[-76,65],[-85,71]],
+      [[-85,22],[-79,23],[-74,20],[-77,20],[-82,22]],
+      // South America
+      [[-78,9],[-75,11],[-70,12],[-62,10],[-50,1],[-41,-3],[-35,-6],[-35,-10],[-39,-15],[-41,-22],[-48,-26],[-53,-34],[-58,-38],[-65,-42],[-67,-50],[-67,-55],[-72,-54],[-75,-46],[-73,-37],[-71,-30],[-71,-18],[-77,-12],[-81,-5],[-80,1],[-78,4]],
+      // Antarctica
+      [[-180,-73],[-150,-75],[-120,-73],[-90,-72],[-65,-69],[-58,-63],[-54,-65],[-60,-72],[-40,-76],[-15,-71],[15,-70],[45,-68],[75,-69],[105,-66],[135,-67],[165,-71],[175,-77],[180,-75],[180,-90],[-180,-90]]
+    ];
+
+    function pointInPoly(lon, lat, poly) {
+      let inside = false;
+      for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+        const xi = poly[i][0], yi = poly[i][1];
+        const xj = poly[j][0], yj = poly[j][1];
+        if (((yi > lat) !== (yj > lat)) && (lon < (xj - xi) * (lat - yi) / (yj - yi) + xi)) inside = !inside;
+      }
+      return inside;
+    }
+
+    let earthMask = null;
+    let coastSegments = null;
+
+    function buildEarthGeo() {
+      if (earthMask) return;
+      earthMask = new Uint8Array(360 * 180);
+      for (let y = 0; y < 180; y++) {
+        const lat = y - 89.5;
+        for (let x = 0; x < 360; x++) {
+          const lon = x - 179.5;
+          let land = false;
+          for (let p = 0; p < WORLD_POLYGONS.length; p++) {
+            if (pointInPoly(lon, lat, WORLD_POLYGONS[p])) { land = true; break; }
+          }
+          if (land) earthMask[y * 360 + x] = (lat < -62 || (lat > 66 && lon > -74 && lon < -18)) ? 2 : 1;
+        }
+      }
+      coastSegments = [];
+      let totalWeight = 0;
+      for (let p = 0; p < WORLD_POLYGONS.length; p++) {
+        const poly = WORLD_POLYGONS[p];
+        const isPolar = p === WORLD_POLYGONS.length - 1;
+        for (let i = 0; i < poly.length; i++) {
+          const a = poly[i];
+          const b = poly[(i + 1) % poly.length];
+          if (a[1] <= -88 || b[1] <= -88 || Math.abs(a[0] - b[0]) > 180) continue;
+          const midLat = (a[1] + b[1]) * .5 * Math.PI / 180;
+          const len = Math.hypot((b[0] - a[0]) * Math.cos(midLat), b[1] - a[1]);
+          if (len < .05) continue;
+          totalWeight += len;
+          coastSegments.push({ a, b, cum: totalWeight, polar: isPolar });
+        }
+      }
+      coastSegments.total = totalWeight;
+    }
+
+    function latLonXYZ(latDeg, lonDeg, r) {
+      const phi = latDeg * Math.PI / 180;
+      const lam = (lonDeg - EARTH_LON0) * Math.PI / 180;
+      const cosPhi = Math.cos(phi);
+      return [cosPhi * Math.sin(lam) * r, Math.sin(phi) * r, cosPhi * Math.cos(lam) * r];
+    }
+
+    function earthData() {
+      buildEarthGeo();
+      const data = createData();
+      const random = randomFactory(4);
+      const coastCut = Math.floor(COUNT * .21);
+      const landCut = Math.floor(COUNT * .54);
+      const oceanCut = Math.floor(COUNT * .76);
+      const gridCut = Math.floor(COUNT * .81);
+      const cloudCut = Math.floor(COUNT * .92);
+
+      const cloudSystems = [
+        { lon: 25, lat: 14, spanLon: 48, spanLat: 7, tilt: .18, swirl: 1 },
+        { lon: 98, lat: 24, spanLon: 54, spanLat: 9, tilt: .26, swirl: 1 },
+        { lon: 145, lat: -18, spanLon: 52, spanLat: 8, tilt: -.22, swirl: -1 },
+        { lon: -32, lat: 46, spanLon: 56, spanLat: 11, tilt: .32, swirl: 1 },
+        { lon: -135, lat: 36, spanLon: 64, spanLat: 11, tilt: .28, swirl: 1 },
+        { lon: -62, lat: -8, spanLon: 44, spanLat: 8, tilt: -.14, swirl: -1 },
+        { lon: 55, lat: -48, spanLon: 90, spanLat: 9, tilt: -.12, swirl: -1 },
+        { lon: -105, lat: -46, spanLon: 95, spanLat: 9, tilt: -.1, swirl: -1 },
+        { lon: 78, lat: 52, spanLon: 58, spanLat: 8, tilt: .2, swirl: 1 }
+      ];
+
+      for (let i = 0; i < COUNT; i++) {
+        if (i < coastCut) {
+          const target = random() * coastSegments.total;
+          let lo = 0, hi = coastSegments.length - 1;
+          while (lo < hi) {
+            const mid = (lo + hi) >> 1;
+            if (coastSegments[mid].cum < target) lo = mid + 1;
+            else hi = mid;
+          }
+          const seg = coastSegments[lo];
+          const t = random();
+          const lon = seg.a[0] + (seg.b[0] - seg.a[0]) * t + gaussian(random) * .16;
+          const lat = clamp(seg.a[1] + (seg.b[1] - seg.a[1]) * t + gaussian(random) * .14, -89, 89);
+          const polar = seg.polar || (lat > 66 && lon > -74 && lon < -18);
+          const [x, y, z] = latLonXYZ(lat, lon, 2.178);
+          put(data, i, x, y, z, polar ? .94 : .88 + random() * .12, polar ? 4 : 1, random, 1.38, 1.55);
+        } else if (i < landCut) {
+          let lat, lon, cell = 0, tries = 0;
+          do {
+            const sinLat = random() * 2 - 1;
+            lat = Math.asin(sinLat) * 180 / Math.PI;
+            lon = random() * 360 - 180;
+            const xi = clamp(Math.floor(lon + 180), 0, 359);
+            const yi = clamp(Math.floor(lat + 90), 0, 179);
+            cell = earthMask[yi * 360 + xi];
+            tries++;
+          } while (cell === 0 && tries < 40);
+          const polar = cell === 2;
+          const relief = Math.max(0, Math.sin(lon * .12 + lat * .09) * Math.cos(lat * .14 - lon * .07));
+          const r = 2.162 + relief * .026;
+          const [x, y, z] = latLonXYZ(lat, lon, r);
+          put(data, i, x, y, z, polar ? .9 + random() * .1 : .68 + relief * .22 + random() * .08,
+            polar ? 4 : 1, random, 1.42, polar ? 1.24 : 1.02);
+        } else if (i < oceanCut) {
+          let lat, lon, cell = 1, tries = 0;
+          do {
+            const sinLat = random() * 2 - 1;
+            lat = Math.asin(sinLat) * 180 / Math.PI;
+            lon = random() * 360 - 180;
+            const xi = clamp(Math.floor(lon + 180), 0, 359);
+            const yi = clamp(Math.floor(lat + 90), 0, 179);
+            cell = earthMask[yi * 360 + xi];
+            tries++;
+          } while (cell !== 0 && tries < 20);
+          const [x, y, z] = latLonXYZ(lat, lon, 2.14);
+          put(data, i, x, y, z, .04 + random() * .1, 0, random, 1.26, .62);
+        } else if (i < gridCut) {
+          let lat, lon;
+          if (random() < .52) {
+            const parallels = [-60, -30, 0, 30, 60];
+            lat = parallels[Math.floor(random() * parallels.length)] + gaussian(random) * .12;
+            lon = random() * 360 - 180;
+          } else {
+            lon = Math.floor(random() * 12) * 30 - 180 + gaussian(random) * .14;
+            lat = Math.asin(random() * 1.88 - .94) * 180 / Math.PI;
+          }
+          const xi = clamp(Math.floor(((lon + 180) % 360 + 360) % 360), 0, 359);
+          const yi = clamp(Math.floor(lat + 90), 0, 179);
+          const onLand = earthMask[yi * 360 + xi] !== 0;
+          const [x, y, z] = latLonXYZ(lat, lon, 2.148);
+          put(data, i, x, y, z, .24, 0, random, .98, onLand ? .2 : .88);
+        } else if (i < cloudCut) {
+          const sys = cloudSystems[Math.floor(random() * cloudSystems.length)];
+          const u = random() * 2 - 1;
+          const v = gaussian(random) * .42;
+          const swirlAng = Math.exp(-u * u * 3.2) * sys.swirl * .9;
+          const dLon = u * sys.spanLon * .5 + Math.sin(u * 3.1 + swirlAng) * 5 + v * 6;
+          const dLat = u * sys.spanLon * .15 * sys.tilt + v * sys.spanLat + Math.cos(u * 2.8) * 3.2;
+          const lat = clamp(sys.lat + dLat, -82, 82);
+          const lon = sys.lon + dLon;
+          const density = Math.exp(-(u * u * .9 + v * v * 1.4));
+          const [x, y, z] = latLonXYZ(lat, lon, 2.225 + random() * .014);
+          put(data, i, x, y, z, .95, 2, random, .94 + density * .42, .72 + density * .54);
+        } else {
+          const p = spherePoint(random);
+          const r = 2.275 + random() * .035;
+          put(data, i, p[0] * r, p[1] * r, p[2] * r, .18 + random() * .2, 3, random, 1.48, 1.32);
+        }
+      }
+      return data;
+    }
+
+    const smoothstep = (a, b, value) => { const t = clamp((value - a) / (b - a)); return t * t * (3 - 2 * t); };
+    const landscapePeaks = [
+      // Far monumental range
+      [-3.45, -1.55, 2.55, 1.32, .72, .22],
+      [-1.65, -1.45, 3.35, 1.24, .75, -.18],
+      [-.25, -1.58, 2.3, 1.05, .68, .12],
+      [1.25, -1.35, 3.72, 1.38, .78, .24],
+      [2.38, -1.52, 2.92, 1.15, .7, -.16],
+      [3.65, -1.42, 2.32, 1.08, .66, .28],
+      // Midground dramatic cliffs & peninsula
+      [-2.55, .25, 2.15, 1.28, .68, -.25],
+      [-.72, .12, 1.46, .84, .56, .34],
+      [2.48, -.05, 2.52, 1.18, .72, -.28],
+      // Foreground framing banks
+      [-2.95, 1.65, 1.12, 1.34, .6, .15],
+      [2.88, 1.55, 1.24, 1.28, .62, -.2]
+    ];
+    const riverX = z => Math.sin(z * 1.08 + .35) * 1.12 - .12;
+    const riverHalfW = z => .24 + .34 * smoothstep(-2.2, 2.2, z) + .14 * Math.exp(-Math.pow((z + .35) / .55, 2)) - .13 * Math.exp(-Math.pow((z - .62) / .38, 2));
+
+    function mountainHeight(x, z) {
+      let height = 0;
+      for (const p of landscapePeaks) {
+        const ca = Math.cos(p[5]), sa = Math.sin(p[5]);
+        const rx = ((x - p[0]) * ca - (z - p[1]) * sa) / p[3];
+        const rz = ((x - p[0]) * sa + (z - p[1]) * ca) / p[4];
+        const d2 = rx * rx + rz * rz;
+        const cone = p[2] * Math.exp(-Math.pow(d2, .82) * .96);
+        height = Math.max(height, cone);
+      }
+      const ridge1 = 1 - Math.abs(Math.sin(x * 1.9 + z * 1.4));
+      const ridge2 = 1 - Math.abs(Math.sin(x * 4.2 - z * 2.8));
+      height *= .8 + ridge1 * .16 + ridge2 * .07;
+      const rw = riverHalfW(z);
+      return height * smoothstep(rw * .8, rw + .62, Math.abs(x - riverX(z)));
+    }
+
+    function landscapeData() {
+      const data = createData();
+      const random = randomFactory(5);
+      const baseY = -1.56;
+
+      // Precompute 3 crisp ridge-spine profiles (far, mid, front)
+      const rangeBands = [[-2.05, -.92], [-.45, .75], [1.15, 2.05]];
+      const spines = rangeBands.map(([zMin, zMax]) => {
+        const pts = [];
+        for (let s = 0; s <= 180; s++) {
+          const x = -4.35 + s / 180 * 8.7;
+          let bestZ = (zMin + zMax) * .5, bestH = 0;
+          for (let k = 0; k <= 24; k++) {
+            const z = zMin + k / 24 * (zMax - zMin);
+            const h = mountainHeight(x, z);
+            if (h > bestH) { bestH = h; bestZ = z; }
+          }
+          if (bestH > .24) pts.push([x, bestZ, bestH]);
+        }
+        return pts;
+      });
+
+      const ridgeCut = Math.floor(COUNT * .17);
+      const terraceCut = Math.floor(COUNT * .30);
+      const slopeCut = Math.floor(COUNT * .62);
+      const bankCut = Math.floor(COUNT * .685);
+      const waterCut = Math.floor(COUNT * .765);
+      const fallCut = Math.floor(COUNT * .80);
+      const mistCut = Math.floor(COUNT * .90);
+      const bridgeCut = Math.floor(COUNT * .945);
+      const pavCut = Math.floor(COUNT * .97);
+      const boatCut = Math.floor(COUNT * .986);
+
+      const bridgeZ = .7;
+      const bridgeRc = riverX(bridgeZ);
+      const bridgeSpan = riverHalfW(bridgeZ) + .32;
+      const pavX = -1.9, pavZ = .48;
+      const pavY = baseY + mountainHeight(pavX, pavZ);
+      const boatZ = 1.6, boatX = riverX(boatZ) - .06;
+      const pineSpots = [[-2.65, 1.55], [-2.15, 1.62], [-3.25, 1.38], [2.45, 1.52], [3.05, 1.44], [-2.28, .48], [-.75, .26], [2.05, .36]];
+
+      for (let i = 0; i < COUNT; i++) {
+        if (i < ridgeCut) {
+          const band = random() < .5 ? 0 : random() < .78 ? 1 : 2;
+          const spine = spines[band];
+          const pt = spine[Math.floor(random() * spine.length)];
+          const x = pt[0] + gaussian(random) * .042;
+          const z = pt[1] + gaussian(random) * .042;
+          const h = mountainHeight(x, z);
+          const drop = random() < .7 ? 0 : Math.pow(random(), 1.7) * .28;
+          put(data, i, x, baseY + h - drop, z, .72 + clamp(h / 3.4) * .28, 1, random, 1.28, 1.55);
+        } else if (i < terraceCut) {
+          let x, z, h, tries = 0;
+          do {
+            x = (random() - .5) * 8.8;
+            z = (random() - .5) * 4.4;
+            h = mountainHeight(x, z);
+            tries++;
+          } while (h < .25 && tries < 16);
+          const strata = Math.round(h * 5.2) / 5.2;
+          const y = baseY + h * .45 + strata * .55 + gaussian(random) * .014;
+          put(data, i, x, y, z, .34 + clamp(h / 3.4) * .62, 1, random, 1.15, 1.18);
+        } else if (i < slopeCut) {
+          let x, z, h, tries = 0;
+          do {
+            x = (random() - .5) * 8.9;
+            z = (random() - .5) * 4.45;
+            h = mountainHeight(x, z);
+            tries++;
+          } while (h < .1 && tries < 14);
+          const surface = random() < .68;
+          const frac = surface ? 1 : .3 + .7 * Math.pow(random(), .55);
+          const y = baseY + h * frac + gaussian(random) * .018;
+          const fadeBase = smoothstep(.08, .5, h * frac);
+          put(data, i, x, y, z, .1 + clamp(h / 3.5) * .78 + random() * .08, 0, random,
+            surface ? 1.24 : 1.05, (.62 + fadeBase * .46) * (surface ? 1 : .76));
+        } else if (i < bankCut) {
+          const z = -2.18 + random() * 4.42;
+          const side = random() < .5 ? -1 : 1;
+          const x = riverX(z) + side * (riverHalfW(z) + gaussian(random) * .035);
+          put(data, i, x, baseY + .035 + random() * .03, z, .84 + random() * .14, 2, random, 1.22, 1.48);
+        } else if (i < waterCut) {
+          const z = -2.18 + random() * 4.42;
+          const rw = riverHalfW(z);
+          const across = random() * 2 - 1;
+          const x = riverX(z) + across * rw * .95;
+          const ripple = Math.sin(z * 18 + x * 4) * .009;
+          const underBridge = 1 - .42 * Math.exp(-Math.pow((z - bridgeZ) / .24, 2));
+          put(data, i, x, baseY + .015 + ripple, z, .52 + (1 - Math.abs(across)) * .32, 2, random, 1.06, (.62 + (1 - Math.abs(across)) * .28) * underBridge);
+        } else if (i < fallCut) {
+          const u = random();
+          const splash = u > .86;
+          const x = 1.78 - u * .4 + gaussian(random) * (splash ? .18 : .048);
+          const z = .14 + u * .16 + gaussian(random) * (splash ? .14 : .036);
+          const y = splash ? baseY + .06 + Math.abs(gaussian(random)) * .2 : baseY + .08 + (1 - u) * 1.92;
+          put(data, i, x, y, z, .98 + random() * .02, 2, random, splash ? 1.32 : 1.28, splash ? 1.48 : 1.65);
+        } else if (i < mistCut) {
+          const band = random() < .48 ? 0 : random() < .82 ? 1 : 2;
+          const x = (random() - .5) * (band === 2 ? 5.6 : 8.4);
+          const zBase = band === 0 ? -.82 : band === 1 ? .94 : -1.62;
+          const yBase = band === 0 ? -.58 : band === 1 ? -1.0 : .74;
+          const z = zBase + Math.sin(x * .85) * .24 + gaussian(random) * .16;
+          const y = yBase + Math.sin(x * 1.1 + band) * .14 + gaussian(random) * .07;
+          put(data, i, x, y, z, .88 + random() * .12, 3, random, 1.45, .64 + random() * .26);
+        } else if (i < bridgeCut) {
+          const p = random();
+          if (p < .58) {
+            const t = random();
+            const x = bridgeRc + (t * 2 - 1) * bridgeSpan;
+            const arch = Math.sin(Math.PI * t) * .48;
+            const rail = random() < .38 ? .09 : 0;
+            const z = bridgeZ + (random() < .5 ? -.085 : .085) * (rail ? 1 : random());
+            put(data, i, x, baseY + .1 + arch + rail, z, .94, 4, random, 1.2, 1.65);
+          } else if (p < .78) {
+            const pier = (Math.floor(random() * 5) + 1) / 6;
+            const x = bridgeRc + (pier * 2 - 1) * bridgeSpan;
+            const top = baseY + .1 + Math.sin(Math.PI * pier) * .48;
+            const y = baseY + random() * (top - baseY);
+            const z = bridgeZ + (random() < .5 ? -.07 : .07);
+            put(data, i, x, y, z, .84, 4, random, 1.12, 1.42);
+          } else {
+            const s = random() * 2 - 1;
+            const w = (1 - Math.abs(s)) * .17;
+            const x = bridgeRc + s * .32;
+            const y = baseY + .66 + (1 - Math.abs(s)) * .16 + s * s * .04;
+            const z = bridgeZ + (random() * 2 - 1) * w;
+            put(data, i, x, y, z, 1, 4, random, 1.24, 1.68);
+          }
+        } else if (i < pavCut) {
+          const p = random();
+          if (p < .34) {
+            const c = Math.floor(random() * 4);
+            const px = pavX + (c % 2 ? .16 : -.16);
+            const pz = pavZ + (c < 2 ? .16 : -.16);
+            put(data, i, px, pavY + random() * .32, pz, .88, 4, random, 1.12, 1.52);
+          } else {
+            const tier = random() < .6 ? 0 : 1;
+            const ang = random() * TAU;
+            const maxR = .34 - tier * .11;
+            const rad = maxR * Math.pow(random(), .55);
+            const eave = Math.pow(rad / maxR, 2) * .07;
+            const y = pavY + .32 + tier * .17 + (1 - rad / maxR) * .16 + eave;
+            put(data, i, pavX + Math.cos(ang) * rad, y, pavZ + Math.sin(ang) * rad, 1, 4, random, 1.22, 1.68);
+          }
+        } else if (i < boatCut) {
+          const p = random();
+          if (p < .44) {
+            const s = random() * 2 - 1;
+            const x = boatX + s * .34;
+            const y = baseY + .05 + s * s * .085;
+            const z = boatZ + (random() * 2 - 1) * (1 - s * s) * .065;
+            put(data, i, x, y, z, .92, 4, random, 1.18, 1.58);
+          } else if (p < .84) {
+            const u = random();
+            const v = random() * (1 - u * .52);
+            const x = boatX - .08 + v * .25 + Math.sin(u * Math.PI) * .04;
+            const y = baseY + .1 + u * .42;
+            const z = boatZ + (random() - .5) * .025;
+            put(data, i, x, y, z, 1, 4, random, 1.22, 1.66);
+          } else {
+            const t = random();
+            const side = random() < .5 ? -1 : 1;
+            put(data, i, boatX - .34 - t * .45, baseY + .03, boatZ + side * t * .17, .85, 2, random, 1.05, 1.22);
+          }
+        } else {
+          const spot = pineSpots[Math.floor(random() * pineSpots.length)];
+          const py = baseY + mountainHeight(spot[0], spot[1]);
+          if (random() < .24) {
+            put(data, i, spot[0] + gaussian(random) * .014, py + random() * .32, spot[1] + gaussian(random) * .014, .34, 0, random, 1.05, 1.25);
+          } else {
+            const pad = Math.floor(random() * 3);
+            const ang = random() * TAU;
+            const rad = (.2 - pad * .04) * Math.sqrt(random());
+            put(data, i, spot[0] + Math.cos(ang) * rad, py + .2 + pad * .09 + gaussian(random) * .015, spot[1] + Math.sin(ang) * rad, .64 + pad * .12, 1, random, 1.15, 1.38);
+          }
+        }
+      }
+      return data;
+    }
+
+    function cereusData() {
+      const data = createData();
+      const random = randomFactory(6);
+      // Right-handed local frame facing (+0.24, +0.14, +0.96)
+      const headX = .38, headY = .24, headZ = .18;
+      const right = [.970, 0, -.243];
+      const up = [-.034, .990, -.136];
+      const fwd = [.240, .140, .961];
+      const toWorld = (lx, ly, lz) => [
+        headX + lx * right[0] + ly * up[0] + lz * fwd[0],
+        headY + lx * right[1] + ly * up[1] + lz * fwd[1],
+        headZ + lx * right[2] + ly * up[2] + lz * fwd[2]
+      ];
+
+      const chaliceTiers = [
+        { petals: 9, maxW: .36, cut: .13, phase: .12,
+          rFn: t => .16 + t * .96,
+          zFn: t => -.3 + t * 1.42 + Math.sin(Math.PI * t) * .18 },
+        { petals: 11, maxW: .47, cut: .29, phase: .45,
+          rFn: t => .2 + Math.pow(t, .92) * 1.48,
+          zFn: t => -.38 + t * 1.24 - Math.pow(t, 2.5) * .36 },
+        { petals: 12, maxW: .5, cut: .45, phase: .22,
+          rFn: t => .24 + Math.pow(t, .9) * 1.88,
+          zFn: t => -.46 + Math.sin(Math.PI * t * .78) * .84 - Math.pow(t, 2.4) * .44 }
+      ];
+      const tepalCut = .65;
+      const stamenCut = .75;
+      const stigmaCut = .80;
+      const tubeCut = .885;
+      const cladodeCut = .97;
+
+      // Cubic Bezier for iconic J-shaped floral tube from calyx base to cladode notch
+      const p0 = [headX - .52 * fwd[0], headY - .52 * fwd[1], headZ - .52 * fwd[2]];
+      const p1 = [-.28, -.16, -.98];
+      const p2 = [-.98, -1.24, -.86];
+      const p3 = [-1.42, -.82, -.48];
+      const bezier = (a, b, c, d, t) => {
+        const u = 1 - t;
+        return u * u * u * a + 3 * u * u * t * b + 3 * u * t * t * c + t * t * t * d;
+      };
+
+      for (let i = 0; i < COUNT; i++) {
+        const f = i / COUNT;
+        if (f < .45) {
+          let tierIdx = 0;
+          while (tierIdx < chaliceTiers.length - 1 && f >= chaliceTiers[tierIdx].cut) tierIdx++;
+          const tier = chaliceTiers[tierIdx];
+          const petal = Math.floor(random() * tier.petals);
+          const ang = petal / tier.petals * TAU + tier.phase + (random() - .5) * .018;
+          const part = random();
+          const isRim = part < .34;
+          const isKeel = !isRim && part < .48;
+          const t = isRim ? Math.pow(random(), .76) : Math.pow(random(), .86);
+          const halfW = tier.maxW * Math.pow(Math.sin(Math.PI * Math.pow(t, .88)), 1.06) * (1 - .18 * t);
+          const s = isRim ? (random() < .5 ? -1 : 1) * (.94 + random() * .06) : isKeel ? gaussian(random) * .03 : random() * 2 - 1;
+          const radial = tier.rFn(t);
+          const side = s * halfW;
+          const boatCup = (1 - s * s) * Math.sin(Math.PI * t) * .12;
+          const lx = Math.cos(ang) * radial - Math.sin(ang) * side;
+          const ly = Math.sin(ang) * radial + Math.cos(ang) * side;
+          const lz = tier.zFn(t) + boatCup + gaussian(random) * .009;
+          const [wx, wy, wz] = toWorld(lx, ly, lz);
+          const tone = .56 + t * .42 + (tierIdx === 0 ? .04 : 0);
+          put(data, i, wx, wy, wz, tone, isRim || isKeel ? 1 : 0, random,
+            isRim ? 1.34 : isKeel ? 1.18 : 1.28,
+            isRim ? 1.52 : isKeel ? 1.28 : .94);
+        } else if (f < tepalCut) {
+          const tepal = Math.floor(random() * 22);
+          const ang = tepal / 22 * TAU + (tepal % 2) * .06;
+          const t = Math.pow(random(), .82);
+          const isEdge = random() < .46;
+          const len = 2.6 + (tepal % 3) * .16;
+          const halfW = .165 * Math.sin(Math.PI * Math.pow(t, .82)) * (1 - .36 * t);
+          const side = (isEdge ? (random() < .5 ? -1 : 1) * .95 : random() * 2 - 1) * halfW;
+          const radial = .22 + t * len * .92;
+          const lz = -.5 + Math.sin(t * Math.PI * .65) * .32 - t * t * 1.06 + gaussian(random) * .01;
+          const lx = Math.cos(ang) * radial - Math.sin(ang) * side;
+          const ly = Math.sin(ang) * radial + Math.cos(ang) * side;
+          const [wx, wy, wz] = toWorld(lx, ly, lz);
+          put(data, i, wx, wy, wz, .14 + t * .44, 1, random, isEdge ? 1.28 : 1.22, isEdge ? 1.46 : 1.04);
+        } else if (f < stamenCut) {
+          const k = Math.floor(random() * 64);
+          const normK = (k / 63) * 2 - 1;
+          const spreadAng = normK * .92;
+          const len = 1.2 + Math.cos(spreadAng) * .38 + (k % 5) * .04;
+          const isAnther = random() < .32;
+          const u = isAnther ? .95 + random() * .05 : random();
+          const lx = Math.sin(spreadAng) * (.08 + u * .66) + (isAnther ? gaussian(random) * .022 : 0);
+          const ly = -.05 - Math.sin(u * Math.PI * .82) * (.48 + .18 * Math.cos(spreadAng)) + Math.pow(u, 3.2) * .48 + (isAnther ? gaussian(random) * .02 : 0);
+          const lz = -.26 + u * len + (isAnther ? gaussian(random) * .02 : 0);
+          const [wx, wy, wz] = toWorld(lx, ly, lz);
+          put(data, i, wx, wy, wz, isAnther ? 1 : .74 + u * .2, 2, random,
+            isAnther ? 1.24 : .94, isAnther ? 1.32 : .84);
+        } else if (f < stigmaCut) {
+          if (random() < .36) {
+            const u = random();
+            const lx = gaussian(random) * .018;
+            const ly = -.04 - Math.sin(u * Math.PI * .72) * .32 + Math.pow(u, 2.4) * .22;
+            const lz = -.28 + u * 1.9;
+            const [wx, wy, wz] = toWorld(lx, ly, lz);
+            put(data, i, wx, wy, wz, .9, 2, random, 1.08, 1.22);
+          } else {
+            const ray = Math.floor(random() * 10);
+            const ang = ray / 10 * TAU;
+            const t = Math.pow(random(), .75);
+            const lx = Math.cos(ang) * t * .42;
+            const ly = -.14 + Math.sin(ang) * t * .42;
+            const lz = 1.62 + Math.sin(t * Math.PI * .7) * .14;
+            const [wx, wy, wz] = toWorld(lx, ly, lz);
+            put(data, i, wx, wy, wz, 1, 2, random, 1.28, 1.56);
+          }
+        } else if (f < tubeCut) {
+          const u = random();
+          const cx = bezier(p0[0], p1[0], p2[0], p3[0], u);
+          const cy = bezier(p0[1], p1[1], p2[1], p3[1], u);
+          const cz = bezier(p0[2], p1[2], p2[2], p3[2], u);
+          const isBract = random() < .2;
+          const ang = random() * TAU;
+          const r = (.11 + Math.pow(1 - u, 2) * .085) * (isBract ? 1 + random() * 1.15 : .72 + random() * .28);
+          put(data, i, cx + Math.cos(ang) * r, cy + Math.sin(ang) * r * .85, cz + Math.sin(ang) * r * .55,
+            .2 + (1 - u) * .38, 3, random, isBract ? 1.18 : 1.26, isBract ? 1.4 : 1.25);
+        } else if (f < cladodeCut) {
+          const mainBlade = random() < .72;
+          const t = Math.pow(random(), .85);
+          const part = random();
+          const isEdge = part < .36;
+          const isMid = !isEdge && part < .52;
+          const s = isEdge ? (random() < .5 ? -1 : 1) * .96 : isMid ? gaussian(random) * .035 : random() * 2 - 1;
+          const scallop = 1 + .24 * Math.sin(t * Math.PI * (mainBlade ? 7 : 5));
+          const halfW = (mainBlade ? .36 : .28) * Math.pow(Math.sin(Math.PI * t), .65) * scallop;
+          let cx, cy, cz, nx, ny, nz;
+          if (mainBlade) {
+            cx = -2.32 + t * 1.28 + Math.sin(t * Math.PI) * .14;
+            cy = -2.18 + t * 2.38;
+            cz = -.44 - t * .22;
+            nx = .72; ny = -.38; nz = .58;
+          } else {
+            cx = -2.18 - t * .52;
+            cy = -1.78 + t * 1.12;
+            cz = -.48 - t * .22;
+            nx = .38; ny = .62; nz = .68;
+          }
+          put(data, i, cx + nx * s * halfW, cy + ny * s * halfW, cz + nz * s * halfW + gaussian(random) * .014,
+            .24 + t * .44 + (isEdge || isMid ? .14 : 0), 3, random,
+            isEdge || isMid ? 1.26 : 1.24, isEdge || isMid ? 1.48 : .94);
+        } else {
+          const ang = random() * TAU;
+          const rad = .75 + random() * 1.9;
+          const wx = headX + Math.cos(ang) * rad;
+          const wy = headY + (random() - .4) * 2.2;
+          const wz = headZ + Math.sin(ang) * rad * .7;
+          put(data, i, wx, wy, wz, .85 + random() * .15, 4, random, 1.12 + random() * .42, 1.12);
+        }
+      }
+      return data;
+    }
+
+    const generators = [heartData, flowerData, saturnData, fireworksData, earthData, landscapeData, cereusData];
+    const modelCache = new Array(generators.length).fill(null);
+    let activeModel = 0;
+    let morph = 0;
+    let morphStart = performance.now();
+    let elapsed = 0;
+    let swayElapsed = 0;
+    let rotationTargetX = .05;
+    let rotationTargetY = 0;
+    let spread = .38;
+    let spreadTarget = .38;
+    let zoom = 1;
+    let zoomTarget = 1;
+    let fit = 1;
+    let fitTarget = 1;
+    let recenterCamera = false;
+    const heroCameraDir = new THREE.Vector3(0, .15, 9.4).normalize();
+    const desiredCameraPos = new THREE.Vector3();
+    controls.addEventListener('start', () => { recenterCamera = false; });
+
+    function fireworkPosition(x, y, z, offset, kind, time) {
+      const life = ((time * .17 + kind * .287) % 1 + 1) % 1;
+      const delay = seeds[offset] * .22;
+      const t = clamp((life - delay) / (1 - delay));
+      const expansion = 1 - Math.pow(1 - t, 3);
+      const length = Math.hypot(x, y, z) || 1;
+      const radius = expansion * (1.7 + seeds[offset + 1] * 1.7);
+      let ox = -1.85, oy = .45, oz = -.3;
+      if (kind > .5 && kind < 1.5) { ox = 1.7; oy = .95; oz = -.6; }
+      if (kind > 1.5) { ox = 0; oy = -.55; oz = .35; }
+      return [ox + x / length * radius, oy + y / length * radius - t * t * 1.4, oz + z / length * radius];
+    }
+
+    function snapshotCurrentPositions() {
+      const m = ease(morph);
+      const earthDrift = activeModel === 4 ? elapsed * .032 * m : 0;
+      const cd = Math.cos(earthDrift), sd = Math.sin(earthDrift);
+      for (let i = 0; i < COUNT; i++) {
+        const p = i * 3;
+        const s = i * 4;
+        const kind = kinds[i];
+        let x = positions[p] + (targets[p] - positions[p]) * m;
+        let y = positions[p + 1] + (targets[p + 1] - positions[p + 1]) * m;
+        let z = positions[p + 2] + (targets[p + 2] - positions[p + 2]) * m;
+        if (activeModel === 3) {
+          [x, y, z] = fireworkPosition(x, y, z, s, kind, elapsed);
+        } else if (activeModel === 4 && kind > 1.5 && kind < 2.5) {
+          const nx = x * cd + z * sd;
+          z = -x * sd + z * cd;
+          x = nx;
+        } else if (activeModel === 5 && kind > 2.5 && kind < 3.5) {
+          x += Math.sin(elapsed * .25 + seeds[s] * TAU) * .22 * m;
+        } else if (activeModel === 6 && kind > 3.5) {
+          const phase = ((elapsed * .075 + seeds[s]) % 1 + 1) % 1;
+          y += phase * .65 * m;
+          x += Math.sin(elapsed * .7 + seeds[s + 1] * TAU) * .08 * m;
+        }
+        positions[p] = x; positions[p + 1] = y; positions[p + 2] = z;
+      }
+      geometry.attributes.position.needsUpdate = true;
+    }
+
+    function hexToRgb(hex) {
+      const value = parseInt(hex.slice(1), 16);
+      return `${value >> 16}, ${(value >> 8) & 255}, ${value & 255}`;
+    }
+
+    function setColors(primary, secondary) {
+      $('primaryColor').value = primary;
+      $('secondaryColor').value = secondary;
+      uniforms.uColorA.value.set(primary);
+      uniforms.uColorB.value.set(secondary);
+      document.documentElement.style.setProperty('--accent', primary);
+      document.documentElement.style.setProperty('--accent-rgb', hexToRgb(primary));
+    }
+
+    function updateFit() {
+      const responsive = Math.min(1, Math.max(.5, camera.aspect / .9));
+      fitTarget = responsive * modelInfo[activeModel].fit;
+    }
+
+    function setModel(index, initial = false) {
+      if (!initial && index === activeModel) return;
+      if (!initial) snapshotCurrentPositions();
+      const data = modelCache[index] || (modelCache[index] = generators[index]());
+      if (initial) {
+        const random = randomFactory(20);
+        for (let i = 0; i < COUNT; i++) {
+          const p = spherePoint(random);
+          const r = .2 + random() * 1.8;
+          positions[i * 3] = p[0] * r;
+          positions[i * 3 + 1] = p[1] * r;
+          positions[i * 3 + 2] = p[2] * r;
+        }
+      }
+      targets.set(data.positions);
+      sizes.set(data.sizes);
+      tones.set(data.tones);
+      seeds.set(data.seeds);
+      kinds.set(data.kinds);
+      for (const name of ['position', 'aTarget', 'aSize', 'aTone', 'aSeed', 'aKind']) geometry.attributes[name].needsUpdate = true;
+      activeModel = index;
+      uniforms.uModel.value = index;
+      morph = 0;
+      morphStart = performance.now();
+      swayElapsed = 0;
+      // Wrap current Y rotation into [-PI, PI] so model transitions take the shortest path to front view
+      particleGroup.rotation.y = ((particleGroup.rotation.y + Math.PI) % TAU + TAU) % TAU - Math.PI;
+      rotationTargetX = modelInfo[index].rotX;
+      rotationTargetY = modelInfo[index].rotY;
+      if (!initial) recenterCamera = true;
+      setColors(...modelInfo[index].colors);
+      updateFit();
+      document.querySelectorAll('.model-button').forEach((button, buttonIndex) => {
+        const selected = buttonIndex === index;
+        button.classList.toggle('active', selected);
+        button.setAttribute('aria-pressed', String(selected));
+        if (selected && compact) button.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', inline: 'center', block: 'nearest' });
+      });
+      $('sceneName').textContent = `${String(index + 1).padStart(2, '0')} / ${modelInfo[index].name}`;
+    }
+
+    setModel(0, true);
+    $('particleCount').textContent = `${COUNT.toLocaleString('en-US')} particles`;
+
+    document.querySelectorAll('.model-button').forEach(button => button.addEventListener('click', () => setModel(Number(button.dataset.model))));
+    $('primaryColor').addEventListener('input', event => setColors(event.target.value, $('secondaryColor').value));
+    $('secondaryColor').addEventListener('input', event => setColors($('primaryColor').value, event.target.value));
+    document.querySelectorAll('.swatch').forEach(button => button.addEventListener('click', () => setColors(button.dataset.primary, button.dataset.secondary)));
+
+    $('controlsToggle').addEventListener('click', () => {
+      const open = document.body.classList.toggle('controls-open');
+      $('controlsToggle').setAttribute('aria-expanded', String(open));
+    });
+
+    async function toggleFullscreen() {
+      try {
+        if (!document.fullscreenElement) await document.documentElement.requestFullscreen();
+        else await document.exitFullscreen();
+      } catch (error) {
+        showToast('当前浏览器未允许全屏，请使用浏览器菜单进入全屏。');
+      }
+    }
+
+    $('fullscreenButton').addEventListener('click', toggleFullscreen);
+    document.addEventListener('fullscreenchange', () => {
+      $('fullscreenButton').setAttribute('aria-label', document.fullscreenElement ? '退出全屏' : '进入全屏');
+      $('fullscreenButton').title = document.fullscreenElement ? '退出全屏 · F' : '全屏 · F';
+    });
+
+    let handLandmarker = null;
+    let cameraActive = false;
+    let cameraBusy = false;
+    let stream = null;
+    let lastHandTime = 0;
+    let lastDetection = 0;
+    let lastVideoTime = -1;
+    let indexGesture = false;
+    let depthAnchor = .2;
+    let smoothedOpen = 0;
+    const video = $('video');
+    const handCanvas = $('handCanvas');
+    const handContext = handCanvas.getContext('2d');
+    const connections = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
+
+    const distance2D = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+    const distance3D = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, (a.z || 0) - (b.z || 0));
+
+    function drawHand(landmarks) {
+      const width = handCanvas.width;
+      const height = handCanvas.height;
+      handContext.clearRect(0, 0, width, height);
+      const points = landmarks.map(point => ({ x: (1 - point.x) * width, y: point.y * height }));
+      handContext.lineCap = 'round';
+      handContext.lineJoin = 'round';
+      handContext.lineWidth = Math.max(1.5, width / 250);
+      handContext.strokeStyle = 'rgba(123, 242, 206, .72)';
+      handContext.beginPath();
+      for (const [from, to] of connections) {
+        handContext.moveTo(points[from].x, points[from].y);
+        handContext.lineTo(points[to].x, points[to].y);
+      }
+      handContext.stroke();
+      for (let i = 0; i < points.length; i++) {
+        handContext.beginPath();
+        handContext.arc(points[i].x, points[i].y, i % 4 === 0 ? 3.2 : 2.1, 0, TAU);
+        handContext.fillStyle = i % 4 === 0 ? '#f4fffb' : 'rgba(123,242,206,.85)';
+        handContext.fill();
+      }
+    }
+
+    function processHand(landmarks, now) {
+      const palmSize = (distance2D(landmarks[5], landmarks[17]) + distance2D(landmarks[0], landmarks[9])) * .5;
+      const fingerIndices = [[8,6,5], [12,10,9], [16,14,13], [20,18,17]];
+      const extended = fingerIndices.map(([tip, pip, mcp]) => {
+        const tipDistance = distance3D(landmarks[tip], landmarks[0]);
+        const pipDistance = distance3D(landmarks[pip], landmarks[0]);
+        return tipDistance > pipDistance * 1.09 && distance2D(landmarks[tip], landmarks[mcp]) > palmSize * .9;
+      });
+      const ratios = fingerIndices.map(([tip, pip]) => distance3D(landmarks[tip], landmarks[0]) / Math.max(.001, distance3D(landmarks[pip], landmarks[0])));
+      const openness = clamp(ratios.reduce((sum, ratio) => sum + clamp((ratio - 1.01) / .55), 0) / 4);
+      const indexOnly = extended[0] && !extended[1] && !extended[2] && !extended[3];
+      smoothedOpen += (openness - smoothedOpen) * .34;
+
+      if (indexOnly) {
+        if (!indexGesture || now - lastHandTime > 650) depthAnchor = palmSize;
+        indexGesture = true;
+        zoomTarget = clamp(palmSize / Math.max(.04, depthAnchor), .72, 1.58);
+        spreadTarget = .34;
+        rotationTargetY = (0.5 - landmarks[8].x) * 2.5;
+        rotationTargetX = (landmarks[8].y - .48) * .75;
+        $('gestureLabel').textContent = '单指 · 摇摆旋转 / 前后缩放';
+      } else {
+        indexGesture = false;
+        zoomTarget = 1;
+        spreadTarget = .06 + openness * .94;
+        rotationTargetX = modelInfo[activeModel].rotX;
+        if (openness > .72) $('gestureLabel').textContent = '手掌张开 · 粒子扩散';
+        else if (openness < .28) $('gestureLabel').textContent = '手掌收拢 · 粒子聚合';
+        else $('gestureLabel').textContent = '调整手掌开合 · 控制粒子';
+      }
+
+      $('handState').textContent = indexOnly ? '食指手势追踪中' : '手掌追踪中';
+      $('openValue').textContent = `${Math.round(smoothedOpen * 100)}%`;
+      $('openMeter').style.width = `${smoothedOpen * 100}%`;
+      drawHand(landmarks);
+      lastHandTime = now;
+    }
+
+    function resetHandState(label = '拖动旋转 · 滚轮缩放') {
+      indexGesture = false;
+      spreadTarget = .38;
+      zoomTarget = 1;
+      rotationTargetX = modelInfo[activeModel].rotX;
+      smoothedOpen = 0;
+      $('openValue').textContent = '--';
+      $('openMeter').style.width = '0%';
+      $('gestureLabel').textContent = label;
+      handContext.clearRect(0, 0, handCanvas.width, handCanvas.height);
+    }
+
+    async function startCamera() {
+      if (!navigator.mediaDevices?.getUserMedia) {
+        showToast('当前环境无法访问摄像头。请使用新版 Chrome / Edge，通过 HTTPS、localhost 或直接打开此文件。', 6000);
+        return;
+      }
+      cameraBusy = true;
+      $('cameraButton').disabled = true;
+      $('cameraButton').querySelector('span').textContent = '正在加载手势模型…';
+      $('handState').textContent = '初始化中';
+      try {
+        const vision = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.18/vision_bundle.mjs');
+        const fileset = await vision.FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.18/wasm');
+        const options = delegate => ({
+          baseOptions: {
+            modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',
+            delegate
+          },
+          runningMode: 'VIDEO',
+          numHands: 1,
+          minHandDetectionConfidence: .55,
+          minHandPresenceConfidence: .55,
+          minTrackingConfidence: .55
+        });
+        try {
+          handLandmarker = await vision.HandLandmarker.createFromOptions(fileset, options('GPU'));
+        } catch (gpuError) {
+          handLandmarker = await vision.HandLandmarker.createFromOptions(fileset, options('CPU'));
+        }
+        $('cameraButton').querySelector('span').textContent = '等待摄像头授权…';
+        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30, max: 30 } }, audio: false });
+        video.srcObject = stream;
+        await video.play();
+        handCanvas.width = video.videoWidth || 640;
+        handCanvas.height = video.videoHeight || 480;
+        cameraActive = true;
+        lastHandTime = 0;
+        lastVideoTime = -1;
+        $('cameraCard').classList.add('active');
+        $('cameraButton').classList.add('active');
+        $('cameraButton').querySelector('span').textContent = '关闭摄像头';
+        $('handState').textContent = '寻找手掌';
+        $('gestureLabel').textContent = '请将单手放入摄像头画面';
+        showToast('先张开或握拢手掌；仅伸出食指可旋转与前后缩放。', 4800);
+      } catch (error) {
+        if (stream) stream.getTracks().forEach(track => track.stop());
+        stream = null;
+        video.srcObject = null;
+        if (handLandmarker) handLandmarker.close();
+        handLandmarker = null;
+        let message = '手势模型加载失败，请检查网络后重试。';
+        if (error?.name === 'NotAllowedError') message = '未获得摄像头权限，请在浏览器权限设置中允许访问后重试。';
+        if (error?.name === 'NotFoundError') message = '未检测到可用摄像头，仍可使用鼠标拖动与滚轮操作。';
+        if (error?.name === 'NotReadableError') message = '摄像头正被其他应用占用，请关闭后重试。';
+        showToast(message, 6000);
+        $('handState').textContent = '摄像头未开启';
+        resetHandState();
+      } finally {
+        cameraBusy = false;
+        $('cameraButton').disabled = false;
+        if (!cameraActive) $('cameraButton').querySelector('span').textContent = '开启摄像头';
+      }
+    }
+
+    function stopCamera() {
+      if (stream) stream.getTracks().forEach(track => track.stop());
+      stream = null;
+      video.srcObject = null;
+      if (handLandmarker) handLandmarker.close();
+      handLandmarker = null;
+      cameraActive = false;
+      $('cameraCard').classList.remove('active');
+      $('cameraButton').classList.remove('active');
+      $('cameraButton').querySelector('span').textContent = '开启摄像头';
+      $('handState').textContent = '摄像头未开启';
+      resetHandState();
+    }
+
+    $('cameraButton').addEventListener('click', () => {
+      if (cameraBusy) return;
+      if (cameraActive) stopCamera(); else startCamera();
+    });
+
+    document.addEventListener('keydown', event => {
+      if (event.target.matches('input, textarea')) return;
+      if (/^[1-7]$/.test(event.key)) setModel(Number(event.key) - 1);
+      if (event.key.toLowerCase() === 'f') toggleFullscreen();
+      if (event.key.toLowerCase() === 'c' && !cameraBusy) cameraActive ? stopCamera() : startCamera();
+    });
+
+    addEventListener('resize', () => {
+      camera.aspect = innerWidth / innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+      renderer.setSize(innerWidth, innerHeight);
+      uniforms.uPixelRatio.value = renderer.getPixelRatio();
+      updateFit();
+    });
+
+    let previousTime = performance.now();
+    let fpsTime = previousTime;
+    let frames = 0;
+    let firstFrame = true;
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const delta = Math.min(.05, (now - previousTime) / 1000);
+      previousTime = now;
+      elapsed += reducedMotion ? delta * .35 : delta;
+      uniforms.uTime.value = elapsed;
+      morph = reducedMotion ? 1 : clamp((now - morphStart) / 1150);
+      uniforms.uMorph.value = morph;
+
+      if (cameraActive && handLandmarker && video.readyState >= 2 && video.currentTime !== lastVideoTime && now - lastDetection > 32) {
+        lastDetection = now;
+        lastVideoTime = video.currentTime;
+        try {
+          const result = handLandmarker.detectForVideo(video, now);
+          if (result.landmarks?.length) processHand(result.landmarks[0], now);
+        } catch (error) {
+          $('handState').textContent = '追踪暂时中断';
+        }
+      }
+
+      if (cameraActive && now - lastHandTime > 750) {
+        if ($('handState').textContent !== '寻找手掌') resetHandState('请将手掌置于画面中央');
+        $('handState').textContent = '寻找手掌';
+      } else if (!cameraActive && !controls.enabled) {
+        $('gestureLabel').textContent = '拖动旋转 · 滚轮缩放';
+      }
+
+      if (!cameraActive) spreadTarget = .38 + (reducedMotion ? 0 : Math.sin(elapsed * .45) * .025);
+      const info = modelInfo[activeModel];
+      if ($('autoRotate').checked && !indexGesture && now - lastHandTime > 900) {
+        if (info.sway > 0) {
+          swayElapsed += reducedMotion ? delta * .35 : delta;
+          rotationTargetY = info.rotY + Math.sin(swayElapsed * (activeModel === 5 ? .26 : .34)) * info.sway;
+        } else {
+          rotationTargetY += delta * .105;
+        }
+      }
+      if (recenterCamera) {
+        const dist = camera.position.length() || 9.4;
+        desiredCameraPos.copy(heroCameraDir).multiplyScalar(dist);
+        const camEase = 1 - Math.exp(-delta * 4.8);
+        camera.position.lerp(desiredCameraPos, camEase).setLength(dist);
+        if (camera.position.angleTo(desiredCameraPos) < .008) recenterCamera = false;
+      }
+      const rotationEase = 1 - Math.exp(-delta * 5.5);
+      particleGroup.rotation.y += (rotationTargetY - particleGroup.rotation.y) * rotationEase;
+      particleGroup.rotation.x += (rotationTargetX - particleGroup.rotation.x) * rotationEase;
+      spread += (spreadTarget - spread) * (1 - Math.exp(-delta * 5));
+      zoom += (zoomTarget - zoom) * (1 - Math.exp(-delta * 4));
+      fit += (fitTarget - fit) * (1 - Math.exp(-delta * 4));
+      uniforms.uSpread.value = spread;
+      uniforms.uZoom.value = zoom;
+      uniforms.uFit.value = fit;
+      if (!reducedMotion) stars.rotation.y = Math.sin(elapsed * .035) * .025;
+      controls.update();
+      renderer.render(scene, camera);
+
+      frames++;
+      if (now - fpsTime > 1000) {
+        $('fps').textContent = `${Math.round(frames * 1000 / (now - fpsTime))} FPS`;
+        frames = 0;
+        fpsTime = now;
+      }
+      if (firstFrame) {
+        firstFrame = false;
+        document.body.dataset.ready = 'true';
+        loading.classList.add('done');
+        setTimeout(() => showToast('拖动旋转、滚轮缩放；开启摄像头，用单手唤醒粒子。', 4200), 650);
+      }
+    }
+
+    updateFit();
+    requestAnimationFrame(animate);
+    addEventListener('pagehide', () => { if (stream) stream.getTracks().forEach(track => track.stop()); });
+  </script>
+  <script>
+    setTimeout(function () {
+      if (!document.body.dataset.ready) document.getElementById('loadingNote').textContent = '资源加载时间较长，请确认网络可访问 jsDelivr 后刷新页面。';
+    }, 15000);
+  </script>
+</body>
+</html>
